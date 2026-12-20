@@ -5,6 +5,7 @@ use crate::app::UiFocusBorder;
 #[repr(C)]
 struct Border {
     target: u32,
+    stroke: f32,
     x: i32,
     y: i32,
     width: i32,
@@ -34,6 +35,7 @@ unsafe extern "C" {
 pub fn set_focus_border(target: Option<&UiFocusBorder>, light: [f32; 4], dark: [f32; 4]) {
     let border = target.map(|cue| Border {
         target: cue.window_id,
+        stroke: f32::from(cue.stroke_width),
         x: cue.frame.x,
         y: cue.frame.y,
         width: cue.frame.width,
@@ -63,6 +65,7 @@ mod tests {
     fn bottom_corners_follow_the_larger_gap_on_each_side() {
         let mut cue = UiFocusBorder {
             window_id: 1,
+            stroke_width: 2,
             display_id: "left".into(),
             screen: Rect {
                 x: -1000,
@@ -91,6 +94,7 @@ mod tests {
     fn overhang_never_exceeds_display_radius_and_square_screens_keep_the_base() {
         let cue = UiFocusBorder {
             window_id: 1,
+            stroke_width: 2,
             display_id: "main".into(),
             screen: Rect {
                 x: 0,

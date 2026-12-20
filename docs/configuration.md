@@ -290,13 +290,14 @@ glyph and label; the menu still lists every display), or `"off"` (no menu-bar it
 `[labs]` gates experimental features, all `false` by default. With all switches off, no extra
 shortcuts register and behavior is unchanged. Unknown keys are config errors, though retired Lab
 booleans from earlier releases remain accepted on read so upgrades never break existing files.
-Settings › Labs groups the eight switches under `Focus`, `Window tools`, `Switching`, and `Diagnostics`, and
+Settings › Labs groups the switches under `Focus`, `Window tools`, `Switching`, and `Diagnostics`, and
 `spaceman config set|get|reset labs.<key>` edits them from Terminal:
 
 ```toml
 [labs]
 scratchpad = false          # i3/sway-style Scratchpad (⌥\ and ⌥⇧\)
 activity = false            # Settings › Activity live arrangement log and diagnostics
+focus_floating_windows = false # include floats in directional focus
 focus_follows_mouse = false # focus the tile the pointer comes to rest on
 window_overlay = false      # hold modifier+Shift for an action card on the pointed window
 command_tab = false         # cross-workspace ⌘Tab Desk Switcher with crash watchdog
@@ -311,6 +312,11 @@ dim_inactive_displays = false # subtle dark wash over inactive displays
 - `activity`: shows Settings › Activity (24-hour journal health, arrangement log, process vitals,
   and `Save snapshot`; see [Recovery › Diagnosing Odd Arrangements](recovery.md#diagnosing-odd-arrangements)).
   `spaceman doctor` and `journal.jsonl` stay active even when `activity = false`.
+- `focus_floating_windows` (Labs › Focus › Focus floating windows): `Option+H/J/K/L` and `ctl focus`
+  treat floats as neighbors of the tile under their center. The split direction determines whether
+  they go left/right or above/below. Overlapping windows follow center order, not stacking order;
+  a float centered on a tile follows it. With only floats, use the workspace's root split direction.
+  This changes focus only, not the layout or move commands.
 - `focus_follows_mouse`: focuses a visible tile after the pointer moves onto it and rests for ~150
   ms without a click, so passing across tiles toward the menu bar or leaving a stationary pointer
   after a keyboard switch never steals focus. Floats, the Scratchpad, unmanaged windows, open menus,

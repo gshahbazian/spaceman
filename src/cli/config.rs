@@ -283,6 +283,7 @@ impl Key {
             Self::Lab(LabFeature::Scratchpad) => "labs.scratchpad",
             Self::Lab(LabFeature::Activity) => "labs.activity",
             Self::Lab(LabFeature::FocusFollowsMouse) => "labs.focus_follows_mouse",
+            Self::Lab(LabFeature::FocusFloatingWindows) => "labs.focus_floating_windows",
             Self::Lab(LabFeature::WindowOverlay) => "labs.window_overlay",
             Self::Lab(LabFeature::CommandTab) => "labs.command_tab",
             Self::Lab(LabFeature::SwipeScrub) => "labs.swipe_scrub",

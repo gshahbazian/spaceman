@@ -72,6 +72,11 @@ const GROUPS: [(&str, &str, &[Lab]); 4] = [
                 "Focus follows mouse",
                 focus_follows_mouse_copy,
             ),
+            (
+                LabFeature::FocusFloatingWindows,
+                "Focus floating windows",
+                |_| "Includes floating windows when focusing left, right, up or down".to_owned(),
+            ),
         ],
     ),
     (

@@ -15,7 +15,7 @@ reports `Hotkeys unavailable`.
 | `Option+Shift+Tab` | Move the focused workspace to the next display (left to right) |
 | Option-backtick / `+Shift` | Focus the next or previous window on the workspace (tiles, then floats, wrapping) |
 | *(unbound)* | **Last used window** (Settings › Shortcuts; bind `focus recent` in `[shortcuts.bindings]`) toggles between the two most recently focused windows on the current workspace |
-| `Option+H/J/K/L` | Focus the nearest tile left/down/up/right, including across displays |
+| `Option+H/J/K/L` | Focus left/down/up/right across displays (tiles only unless Labs › Focus floating windows is on) |
 | `Option+Shift+H/J/K/L` | Move or nest the focused tile in that direction |
 | `Option+/` | Toggle the active workspace layout's root horizontal/vertical axis |
 | `Option+-` / `Option+=` | Shrink or grow the focused tile by 50 points at its immediate split |
@@ -284,7 +284,7 @@ feature, or Lab:
 
 - `spaceman://settings[/<pane>[/<focus>]]`: `general`, `layout`, `rules`, `workspaces`,
   `shortcuts`, `activity` (falls back to `general` while `[labs] activity = false`), or `labs`
-- `spaceman://labs[/<slug>]`: `scratchpad`, `activity`, `focus-follows-mouse`, `window-overlay`,
+- `spaceman://labs[/<slug>]`: `scratchpad`, `activity`, `focus-follows-mouse`, `focus-floating-windows`, `window-overlay`,
   `command-tab`, `swipe-scrub`, `focus-border`, or `dim-inactive-displays`
 - `spaceman://features/<slug>`: feature jump such as `workspaces`, `rules`, `shortcuts`, `gaps`,
   `hud`, `menu-bar-icon`, `mouse-follows-focus`, or `single-window-height`

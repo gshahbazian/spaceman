@@ -77,7 +77,7 @@ Accessibility permission and global shortcuts are available, automatic tiling st
 | `⌥⇧1` … `⌥⇧9`, `⌥⇧0` | Move the focused window to workspace 1 … 10 |
 | `⌥A` … `⌥Z` / `⌥⇧A` … `⌥⇧Z` | Switch or move the focused window to an enabled named workspace |
 | `⌥Tab` / `⌥⇧Tab` | Focus the previous workspace / move the focused workspace to the next display |
-| `⌥H` `⌥J` `⌥K` `⌥L` | Focus left, down, up, or right (including across displays) |
+| `⌥H` `⌥J` `⌥K` `⌥L` | Focus left, down, up, or right across displays (include floats with Labs › Focus floating windows) |
 | `⌥⇧H` `⌥⇧J` `⌥⇧K` `⌥⇧L` | Move or nest the focused tile in that direction |
 | `` ⌥` `` / `` ⌥⇧` `` | Focus the next or previous window on the workspace (tiles, then floats) |
 | `⌥/` · `⌥-` `⌥=` | Flip the root split axis · shrink or grow the focused tile by 50 pt |

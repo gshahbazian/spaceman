@@ -183,6 +183,8 @@ define_labs! {
         Activity => activity ("activity"),
         /// A tile the pointer rests on takes focus, without a click.
         FocusFollowsMouse => focus_follows_mouse ("focus_follows_mouse"),
+        /// Include floating windows in directional focus (#1002).
+        FocusFloatingWindows => focus_floating_windows ("focus_floating_windows"),
         /// Holding the shortcuts' base modifier and Shift (`⌥⇧` by default) shows a card on the
         /// window under the pointer to send it to a workspace, float, pin or swap it.
         WindowOverlay => window_overlay ("window_overlay"),

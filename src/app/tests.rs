@@ -19,6 +19,7 @@ mod float_new_windows;
 mod float_regressions;
 mod focus;
 mod focus_cues;
+mod focus_floating_windows;
 mod focus_follows_mouse;
 mod focus_recent;
 mod fullscreen;

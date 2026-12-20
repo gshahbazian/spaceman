@@ -168,6 +168,7 @@ monitor = "main"
 # scratchpad = false
 # activity = false
 # focus_follows_mouse = false
+# focus_floating_windows = false # Include floating windows in directional focus.
 # window_overlay = false
 # command_tab = false
 # swipe_scrub = false

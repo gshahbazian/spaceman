@@ -28,7 +28,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .map_or_else(Vec::new, |choice| choice.stale.clone());
         let origin = self.current_focus();
         if let Some(window) = &origin
-            && self.workspaces.workspace_of(window).is_none()
+            && self.directional_workspace(window).is_none()
         {
             // A window reconciliation has not adopted yet may be a new tile.
             // A failed refresh only means navigating from where focus is now.
@@ -66,7 +66,14 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
     }
 
-    /// The tile a directional focus command moves to from origin, the
+    fn directional_workspace(&self, window: &crate::PhysicalWindowId) -> Option<WorkspaceId> {
+        if self.config.labs().focus_floating_windows {
+            return self.workspaces.workspace_of_any(window);
+        }
+        self.workspaces.workspace_of(window)
+    }
+
+    /// The window a directional focus command moves to from origin, the
     /// effective focus. None when the command would request no window focus.
     pub(in crate::app) fn focus_target(
         &mut self,
@@ -87,7 +94,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: &macos::DisplayOutputs,
     ) -> Option<FocusDestination> {
         let managed = origin
-            .and_then(|window| self.workspaces.workspace_of(window))
+            .and_then(|window| self.directional_workspace(window))
             .filter(|workspace| self.is_visible(*workspace, outputs));
         match (origin, managed) {
             (Some(focused), Some(workspace)) => {
@@ -96,7 +103,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 }
                 self.spatial_destination(focused, direction, outputs)
             }
-            // Focus is on a floating window, dialog or popup, or nowhere: the
+            // Focus is outside the navigation set or nowhere: the
             // key brings it back onto the tiles or reaches an adjacent display.
             _ => self.rescue_destination(origin, direction, outputs),
         }
@@ -108,10 +115,22 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         direction: Direction,
         outputs: &macos::DisplayOutputs,
     ) -> Option<FocusDestination> {
-        let tiles = self.navigation_tiles(outputs);
+        let mut tiles = self.navigation_tiles(outputs);
+        let frames = if self.config.labs().focus_floating_windows {
+            let frames = self.backend.onscreen_window_frames();
+            if let Some(frames) = &frames {
+                tiles = self.floating_focus_tiles(outputs, tiles, frames);
+            }
+            if !tiles.iter().any(|tile| &tile.window == focused) {
+                return self.rescue_destination(Some(focused), direction, outputs);
+            }
+            frames
+        } else {
+            self.backend.window_server_frames()
+        }
+        .unwrap_or_default();
         let mut candidates = self.empty_display_targets(outputs, &tiles);
         candidates.extend(tiles);
-        let frames = self.backend.window_server_frames().unwrap_or_default();
         let eligible =
             crate::navigation::bordering_accepted(&candidates, focused, direction, |window| {
                 frames.get(&window.window_id).copied()

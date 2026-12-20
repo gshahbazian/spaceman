@@ -87,6 +87,20 @@ impl LayoutTree {
         }
     }
 
+    pub(crate) fn parent_axis(&self, slot: SlotId) -> Option<Axis> {
+        let mut node = &self.root;
+        while let Node::Split { axis, children, .. } = node {
+            node = &children
+                .iter()
+                .find(|child| child.node.contains(slot))?
+                .node;
+            if matches!(node, Node::Leaf(_)) {
+                return Some(*axis);
+            }
+        }
+        None
+    }
+
     pub(crate) const fn root_axis(&self) -> Axis {
         match &self.root {
             Node::Split { axis, .. } => *axis,

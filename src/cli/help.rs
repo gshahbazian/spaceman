@@ -188,6 +188,7 @@ pub(crate) fn config_help(executable: &str) -> String {
         "  labs.scratchpad             true | false  The i3/sway-style Scratchpad and its two shortcuts",
         "  labs.activity               true | false  Settings › Activity: arrangement log and diagnostics",
         "  labs.focus_follows_mouse    true | false  The tile the pointer rests on takes focus",
+        "  labs.focus_floating_windows true | false  Include floating windows in directional focus",
         "  labs.window_overlay         true | false  Hold Option+Shift for a card on the window under the pointer",
         "  labs.command_tab            true | false  Command+Tab switches windows across workspaces",
         "  labs.swipe_scrub            true | false  Interactive finger-tracked swipe picker in the HUD",

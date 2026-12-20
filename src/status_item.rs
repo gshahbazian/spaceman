@@ -6,17 +6,19 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSBezierPath, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSImage, NSMenu,
-    NSMenuItem, NSStatusBar, NSStatusBarButton, NSStatusItem, NSStringDrawing,
-    NSVariableStatusItemLength,
+    NSMenuItem, NSStatusBar, NSStatusBarButton, NSStatusItem, NSVariableStatusItemLength,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
 use crate::{
     WorkspaceId,
     app::{Action, UiHudLayout, WorkerAction, hud_preview_rect},
+    config::{MenuBarFont, MenuBarIcon},
     login_item,
 };
+use labels::LabelStyle;
 
+mod labels;
 mod secure_input;
 mod workspaces;
 
@@ -129,6 +131,7 @@ struct Controller {
     update: Retained<NSMenuItem>,
     status_title: String,
     button_state: ButtonState,
+    label_style: LabelStyle,
     rendered_visual: Option<ButtonVisual>,
     workspace_menu: Vec<DisplayWorkspaces>,
     workspace_items: Vec<Retained<NSMenuItem>>,
@@ -218,6 +221,7 @@ pub fn install(sender: Sender<Action>) -> Result<(), String> {
             update,
             status_title: String::new(),
             button_state: ButtonState::new(),
+            label_style: LabelStyle::default(),
             rendered_visual: None,
             workspace_menu: Vec::new(),
             workspace_items: Vec::new(),
@@ -246,14 +250,21 @@ pub fn set_update(ready: Option<&str>) {
     });
 }
 
-/// Shows or hides the whole menu bar icon: hidden for `settings.menu_bar_icon = "off"`.
-/// Settings stays reachable by opening Spaceman again.
-pub fn set_visible(visible: bool) {
+/// Apply font changes even when the workspace and layout haven't changed.
+pub(crate) fn set_appearance(icon: MenuBarIcon, font: &MenuBarFont) {
     CONTROLLER.with(|controller| {
-        if let Some(controller) = controller.borrow().as_ref()
-            && controller.item.isVisible() != visible
-        {
+        let mut controller = controller.borrow_mut();
+        let Some(controller) = controller.as_mut() else {
+            return;
+        };
+        let visible = icon != MenuBarIcon::Off;
+        if controller.item.isVisible() != visible {
             controller.item.setVisible(visible);
+        }
+        if controller.label_style.config != *font {
+            controller.label_style = LabelStyle::new(font);
+            controller.rendered_visual = None;
+            apply_button_visual(controller);
         }
     });
 }
@@ -372,7 +383,7 @@ fn apply_button_visual(controller: &mut Controller) {
             controller.button.setImage(Some(&image));
         }
         ButtonContent::Layouts(layouts) => {
-            let image = workspace_layout_image(layouts);
+            let image = workspace_layout_image(layouts, controller.label_style.clone());
             controller.button.setTitle(&NSString::new());
             controller.button.setImage(Some(&image));
         }
@@ -429,17 +440,14 @@ pub fn set_workspace_menu(displays: &[DisplayWorkspaces]) {
     });
 }
 
-fn workspace_layout_image(layouts: &[WorkspaceLayout]) -> Retained<NSImage> {
+fn workspace_layout_image(layouts: &[WorkspaceLayout], style: LabelStyle) -> Retained<NSImage> {
     let labels = layouts
         .iter()
         .map(|layout| NSString::from_str(&layout.workspace))
         .collect::<Vec<_>>();
     let label_widths = labels
         .iter()
-        .map(|label| {
-            // SAFETY: `sizeWithAttributes(None)` measures `label` using AppKit's default font.
-            unsafe { label.sizeWithAttributes(None) }.width.ceil()
-        })
+        .map(|label| style.width(label))
         .collect::<Vec<_>>();
     let cells = layouts
         .iter()
@@ -453,7 +461,7 @@ fn workspace_layout_image(layouts: &[WorkspaceLayout]) -> Retained<NSImage> {
         NSSize::new(width, 16.0),
         false,
         &RcBlock::new(move |_: NSRect| {
-            draw_workspace_layouts(&layouts, &labels, &label_widths);
+            draw_workspace_layouts(&layouts, &labels, &label_widths, &style);
             Bool::YES
         }),
     );
@@ -658,6 +666,7 @@ fn draw_workspace_layouts(
     layouts: &[WorkspaceLayout],
     labels: &[Retained<NSString>],
     label_widths: &[f64],
+    style: &LabelStyle,
 ) {
     NSColor::blackColor().setStroke();
     NSColor::blackColor().setFill();
@@ -698,10 +707,7 @@ fn draw_workspace_layouts(
                 }
             }
         }
-        // SAFETY: Called inside `NSImage` drawing handler with a active graphics context.
-        unsafe {
-            label.drawAtPoint_withAttributes(NSPoint::new(x + size.width + LABEL_GAP, 0.5), None);
-        };
+        style.draw(label, x + size.width + LABEL_GAP);
         x += size.width + LABEL_GAP + LAYOUT_GAP + label_width;
     }
 }

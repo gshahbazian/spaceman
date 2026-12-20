@@ -217,6 +217,27 @@ fn rejects_invalid_rules_and_workspaces() {
 }
 
 #[test]
+fn menu_bar_font_is_optional_and_rejects_invalid_values() {
+    let parse = |settings: &str| Config::parse(&format!("version = 1\n[settings]\n{settings}"));
+    assert_eq!(parse("").unwrap().menu_bar_font, MenuBarFont::default());
+    for size in [8, 16] {
+        let config = parse(&format!("menu_bar_font_size = {size}")).unwrap();
+        assert_eq!(config.menu_bar_font.size, Some(size));
+    }
+    for invalid in [
+        "menu_bar_font = '  '",
+        "menu_bar_font_size = 7",
+        "menu_bar_font_size = 17",
+    ] {
+        assert!(
+            parse(invalid)
+                .unwrap_err()
+                .contains("settings.menu_bar_font")
+        );
+    }
+}
+
+#[test]
 fn workspace_order_accepts_numbers_and_letters_in_the_given_order() {
     let config = Config::parse(
         "version = 1\n[settings]\nworkspace_order = [1, \"Q\", \"w\", \"10\", \"E\"]",

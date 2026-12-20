@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+bundle="$PWD/target/Spaceman.app"
+identity=${SPACEMAN_CODESIGN_IDENTITY:-}
+if [[ -z "$identity" ]]; then
+  identity=$(security find-identity -v -p codesigning | awk -F '"' '/"Apple Development:/ { print $2 }')
+  if [[ -z "$identity" || "$identity" == *$'\n'* ]]; then
+    echo 'Expected one Apple Development identity. Set SPACEMAN_CODESIGN_IDENTITY to select one.' >&2
+    exit 1
+  fi
+fi
+
+# The upstream build script only signs with Developer ID certificates.
+unset SPACEMAN_RELEASE_CHANNEL SPACEMAN_RELEASE_VERSION
+SPACEMAN_RELEASE_UNSIGNED=1 scripts/build-app.sh
+
+sign() {
+  codesign --force --timestamp=none --options runtime --sign "$identity" "$@"
+}
+
+sign "$bundle/Contents/MacOS/spaceman"
+sign "$bundle/Contents/MacOS/spaceman-agent"
+sign --identifier anomaly.spaceman "$bundle"
+codesign --verify --deep --strict "$bundle"
+"$bundle/Contents/MacOS/spaceman" config check
+
+exec scripts/install-app.sh --bundle "$bundle"

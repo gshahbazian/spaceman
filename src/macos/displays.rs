@@ -1,6 +1,6 @@
 //! Display discovery: each connected screen's stable ID, name and visible frame.
 
-use std::{collections::HashMap, ptr::NonNull};
+use std::{collections::HashMap, ptr::NonNull, sync::OnceLock};
 
 use objc2::{MainThreadMarker, rc::autoreleasepool};
 use objc2_app_kit::{NSApplication, NSScreen};
@@ -435,6 +435,55 @@ fn online_displays() -> Option<Vec<u32>> {
     }
     displays.truncate(usize::try_from(filled).ok()?);
     Some(displays)
+}
+
+/// Physical bottom-left and bottom-right display radii in points. A missing
+/// SkyLight symbol or failed query behaves like a square-cornered display.
+#[must_use]
+pub fn display_bottom_radii(display: u32) -> [f32; 2] {
+    type GetRadii = unsafe extern "C" fn(u32, *mut f64, *mut f64, *mut f64, *mut f64) -> i32;
+    static GET_RADII: OnceLock<Option<GetRadii>> = OnceLock::new();
+    let Some(get_radii) = GET_RADII.get_or_init(|| {
+        // SAFETY: CoreGraphics loads SkyLight for the lifetime of the process.
+        // Resolve the optional symbol by its NUL-terminated name before casting.
+        let symbol =
+            unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"SLSDisplayGetCornerRadii".as_ptr()) };
+        if symbol.is_null() {
+            return None;
+        }
+        // SAFETY: The SkyLight ABI takes a CGDirectDisplayID and four double
+        // out-parameters, returning CGError.
+        Some(unsafe { std::mem::transmute::<*mut libc::c_void, GetRadii>(symbol) })
+    }) else {
+        return [0.0; 2];
+    };
+    // SkyLight reports the lower pair first: a MacBook with only the top
+    // corners rounded returns [0, 0, ~20, ~20] on macOS 27.
+    let mut bottom_left = 0.0;
+    let mut bottom_right = 0.0;
+    let mut top_right = 0.0;
+    let mut top_left = 0.0;
+    // SAFETY: All four output pointers are distinct and valid for the call.
+    let error = unsafe {
+        get_radii(
+            display,
+            &mut bottom_left,
+            &mut bottom_right,
+            &mut top_right,
+            &mut top_left,
+        )
+    };
+    if error != 0 {
+        return [0.0; 2];
+    }
+    [bottom_left, bottom_right].map(|radius| {
+        let points = radius as f32;
+        if points.is_finite() && points > 0.0 {
+            points
+        } else {
+            0.0
+        }
+    })
 }
 
 /// Each connected display's Core Graphics ID, keyed by the ID `outputs` gives it. Main thread

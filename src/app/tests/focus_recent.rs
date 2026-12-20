@@ -232,6 +232,42 @@ fn a_more_recent_window_on_another_visible_display_is_skipped() {
 }
 
 #[test]
+fn global_recent_crosses_displays_and_skips_minimized_windows() {
+    let mut backend = backend();
+    backend.frames.insert(window(40), frame(1100));
+    let mut rt = runtime(backend);
+    seed(&mut rt);
+    bind(&mut rt, WorkspaceId::SIX, &window(40));
+    for id in [40, 20, 10] {
+        rt.note_mru_focus(&window(id));
+    }
+    rt.backend.ordered_out.insert(20);
+    rt.backend.set_aside.insert(window(20));
+    for id in [40, 10] {
+        act(&mut rt, WorkerAction::FocusRecentGlobal).unwrap();
+        assert_eq!(rt.backend.focused, Some(window(id)));
+    }
+}
+
+#[test]
+fn global_recent_focuses_a_pin_without_switching_to_its_hidden_home() {
+    let (mut rt, editor, _, _) = workspace();
+    let pin = window(40);
+    rt.backend.frames.insert(pin.clone(), frame(400));
+    rt.workspaces
+        .own_floating(pin.clone(), WorkspaceId::new(2).unwrap());
+    assert!(rt.workspaces.pin(pin.clone()));
+    rt.note_mru_focus(&pin);
+    rt.note_mru_focus(&editor);
+    act(&mut rt, WorkerAction::FocusRecentGlobal).unwrap();
+    assert_eq!(rt.backend.focused, Some(pin));
+    assert_eq!(
+        rt.workspaces.active_for(&DisplaySelector::Main),
+        Some(WorkspaceId::ONE)
+    );
+}
+
+#[test]
 fn pinned_window_with_hidden_home_can_be_toggled_without_recording_hidden_home() {
     let pin = window(40);
     let ws2 = WorkspaceId::new(2).unwrap();

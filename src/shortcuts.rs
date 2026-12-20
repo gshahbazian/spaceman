@@ -359,6 +359,7 @@ pub enum Command {
     FocusPrev,
     /// Focus the most recently focused other window on the focused workspace.
     FocusRecent,
+    FocusRecentGlobal,
     MoveDirection(Direction),
     Layout,
     Fullscreen,
@@ -372,7 +373,7 @@ pub enum Command {
     Retile,
 }
 
-pub const COMMAND_USAGE: &str = "switch WORKSPACE|switch next|prev|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|back-and-forth|move-workspace [next|prev|DISPLAY]|focus DIR|focus next|focus prev|focus recent|move-direction DIR|layout|fullscreen|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|retile|none";
+pub const COMMAND_USAGE: &str = "switch WORKSPACE|switch next|prev|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|back-and-forth|move-workspace [next|prev|DISPLAY]|focus DIR|focus next|focus prev|focus recent [--global]|move-direction DIR|layout|fullscreen|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|retile|none";
 
 /// `[shortcuts]` as written.
 #[derive(Deserialize)]
@@ -593,6 +594,7 @@ pub fn parse_command(source: &str) -> Result<Option<Command>, String> {
         ["focus", "next"] => Command::FocusNext,
         ["focus", "prev"] => Command::FocusPrev,
         ["focus", "recent"] => Command::FocusRecent,
+        ["focus", "recent", "--global"] => Command::FocusRecentGlobal,
         ["focus", direction] => Command::Focus(direction.parse()?),
         ["move-direction", direction] => Command::MoveDirection(direction.parse()?),
         ["layout"] => Command::Layout,
@@ -669,6 +671,7 @@ impl Command {
             Self::FocusNext => "cycle workspace windows".into(),
             Self::FocusPrev => "cycle workspace windows backward".into(),
             Self::FocusRecent => "focus the last used window".into(),
+            Self::FocusRecentGlobal => "focus the last used window across workspaces".into(),
             Self::MoveDirection(direction) => format!("move window {direction}"),
             Self::Layout => "toggle layout".into(),
             Self::Fullscreen => "toggle fullscreen layout".into(),
@@ -772,6 +775,7 @@ mod tests {
             ("focus next", Some(Command::FocusNext)),
             ("focus prev", Some(Command::FocusPrev)),
             ("focus recent", Some(Command::FocusRecent)),
+            ("focus recent --global", Some(Command::FocusRecentGlobal)),
             (
                 "switch next",
                 Some(Command::SwitchStep(WorkspaceStep::Next)),

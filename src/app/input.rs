@@ -150,6 +150,7 @@ pub(super) const fn is_focused_command(input: &QueuedInput) -> bool {
                 | WorkerAction::CycleFocus
                 | WorkerAction::CycleFocusPrevious
                 | WorkerAction::FocusRecent
+                | WorkerAction::FocusRecentGlobal
                 | WorkerAction::Focus(_)
                 | WorkerAction::Reorder(_)
                 | WorkerAction::ToggleLayout

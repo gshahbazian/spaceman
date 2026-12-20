@@ -397,6 +397,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             WorkerAction::CycleFocus => self.cycle_focus(outputs, cancelled),
             WorkerAction::CycleFocusPrevious => self.cycle_focus_previous(outputs, cancelled),
             WorkerAction::FocusRecent => self.focus_recent(outputs, cancelled),
+            WorkerAction::FocusRecentGlobal => self.focus_recent_global(outputs, cancelled),
             WorkerAction::Focus(direction) => self.focus_relative(direction, outputs, cancelled),
             WorkerAction::Reorder(direction) => self.reorder_focused(direction, outputs, cancelled),
             WorkerAction::ToggleLayout => self.toggle_layout(outputs, cancelled),

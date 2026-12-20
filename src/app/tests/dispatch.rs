@@ -32,6 +32,9 @@ fn actions() -> Vec<(WorkerAction, DirectAction)> {
             r.cycle_focus_previous(o, c)
         }),
         (WorkerAction::FocusRecent, |r, o, c| r.focus_recent(o, c)),
+        (WorkerAction::FocusRecentGlobal, |r, o, c| {
+            r.focus_recent_global(o, c)
+        }),
         (WorkerAction::Focus(Direction::Right), |r, o, c| {
             r.focus_relative(Direction::Right, o, c)
         }),
@@ -226,6 +229,7 @@ fn control_acknowledgements_name_each_queued_action() {
             "focus cycle queued",
             "reverse focus cycle queued",
             "focus recent queued",
+            "focus recent --global queued",
             "focus queued",
             "directional move queued",
             "layout toggle queued",

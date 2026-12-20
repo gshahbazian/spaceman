@@ -28,7 +28,7 @@ const REQUEST_READ_TIMEOUT: Duration = Duration::from_millis(250);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(6);
 
-pub const COMMAND_USAGE: &str = "status|debug|settings|open TARGET|open-settings|open-accessibility|check-for-updates|toggle-launch-at-login|switch WORKSPACE|switch next|prev|switch-target WORKSPACE [--slot ID|--window ID]|back-and-forth|move-workspace [next|prev|DISPLAY]|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|move-app ID WORKSPACE|focus DIR|focus next|focus prev|focus recent|move-direction DIR|layout|fullscreen|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|scratchpad toggle|scratchpad mark|pause|resume|retile|wrong|restore-command-tab|restart|quit";
+pub const COMMAND_USAGE: &str = "status|debug|settings|open TARGET|open-settings|open-accessibility|check-for-updates|toggle-launch-at-login|switch WORKSPACE|switch next|prev|switch-target WORKSPACE [--slot ID|--window ID]|back-and-forth|move-workspace [next|prev|DISPLAY]|move WORKSPACE [--follow]|move next|prev [--follow]|move-tab WORKSPACE [--follow]|move-app ID WORKSPACE|focus DIR|focus next|focus prev|focus recent [--global]|move-direction DIR|layout|fullscreen|float|pin|resize shrink|resize grow|resize width|height POINTS|balance|scratchpad toggle|scratchpad mark|pause|resume|retile|wrong|restore-command-tab|restart|quit";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Command {
@@ -338,6 +338,7 @@ fn parse_line(line: &str) -> Result<Command, String> {
         ["focus", "next"] => WorkerAction::CycleFocus,
         ["focus", "prev"] => WorkerAction::CycleFocusPrevious,
         ["focus", "recent"] => WorkerAction::FocusRecent,
+        ["focus", "recent", "--global"] => WorkerAction::FocusRecentGlobal,
         ["focus", direction] => WorkerAction::Focus(direction.parse()?),
         ["move-direction", direction] => WorkerAction::Reorder(direction.parse()?),
         ["layout"] => WorkerAction::ToggleLayout,
@@ -564,6 +565,10 @@ mod tests {
         assert_eq!(queued("focus next"), WorkerAction::CycleFocus);
         assert_eq!(queued("focus prev"), WorkerAction::CycleFocusPrevious);
         assert_eq!(queued("focus recent"), WorkerAction::FocusRecent);
+        assert_eq!(
+            queued("focus recent --global"),
+            WorkerAction::FocusRecentGlobal
+        );
         assert_eq!(queued("fullscreen"), WorkerAction::ToggleFullscreenLayout);
         assert_eq!(queued("float"), WorkerAction::ToggleFloat);
         assert_eq!(queued("pin"), WorkerAction::TogglePin);

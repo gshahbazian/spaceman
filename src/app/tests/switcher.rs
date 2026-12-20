@@ -303,6 +303,32 @@ fn hidden_scratchpad_and_retired_windows_leave_the_history() {
 }
 
 #[test]
+fn global_recent_toggles_exact_hidden_tiles_and_floats_without_command_tab() {
+    for id in [31, 35] {
+        let mut runtime =
+            desks_with(Config::parse("version = 1\n[labs]\ncommand_tab = false\n").unwrap());
+        runtime.note_mru_focus(&window(20));
+        runtime.note_mru_focus(&window(id));
+        // Window 10 just took focus, before the observation cycle recorded it.
+        for (expected, workspace) in [(id, ws(2)), (10, ws(1)), (id, ws(2))] {
+            let Some(WorkerResult::Status {
+                result, switcher, ..
+            }) = runtime.execute(
+                WorkerCommand::Action(WorkerAction::FocusRecentGlobal, outputs()),
+                &AtomicBool::new(false),
+            )
+            else {
+                panic!("expected worker status")
+            };
+            result.unwrap();
+            assert!(switcher.is_none());
+            assert_eq!(main_workspace(&runtime), Some(workspace));
+            assert_eq!(runtime.backend.focused, Some(window(expected)));
+        }
+    }
+}
+
+#[test]
 fn switch_target_reveals_the_workspace_and_focuses_the_exact_tile() {
     let mut runtime = desks();
     report(&mut runtime, 10);

@@ -51,6 +51,9 @@ empty workspace makes it the target for subsequent commands until another window
 **Last used window** (`focus recent`, unbound by default) toggles focus between the two most
 recently focused windows on the current workspace — tiles, floats and pins alike — and never
 switches workspaces; a closed window falls through to the next most recent live one.
+**Last used window across workspaces** (`focus recent --global`, also unbound) includes other
+workspaces and displays. It reveals the target workspace if needed, without enabling the ⌘Tab
+switcher or replacing native ⌘Tab.
 Externally activating a window on a hidden workspace (via the Dock, notifications, or native
 `⌘Tab`) switches its display to that workspace; pinned windows never trigger a switch. Closing,
 minimizing, or hiding the focused window (tiled, floating, or ignored) keeps its workspace shown
@@ -246,6 +249,7 @@ links `~/.local/bin/spaceman`, and direct ZIP installs bundle
 | `spaceman ctl move-tab WORKSPACE [--follow]` | Send the focused window's active tab to `WORKSPACE` ([Send Tab to Workspace](#send-tab-to-workspace)) |
 | `spaceman ctl move-app BUNDLE_ID WORKSPACE` | Move every managed window of `BUNDLE_ID` to `WORKSPACE` |
 | `spaceman ctl focus left\|down\|up\|right\|next\|prev\|recent` | Focus in a direction (including empty adjacent displays), cycle workspace windows, or toggle to the last used window on the current workspace |
+| `spaceman ctl focus recent --global` | Focus the last used window across all workspaces and displays |
 | `spaceman ctl move-direction left\|down\|up\|right` | Move or nest the focused tile in that direction |
 | `spaceman ctl layout` / `fullscreen` / `float` / `pin` | Toggle root split axis, Fullscreen Layout, floating, or cross-workspace pin |
 | `spaceman ctl resize shrink\|grow` | Shrink or grow the focused tile by 50 points at its immediate split |

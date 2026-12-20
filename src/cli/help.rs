@@ -285,6 +285,7 @@ pub(crate) fn ctl_help(executable: &str) -> String {
         "",
         "Windows & layout:",
         "  focus <left|down|up|right|next|prev|recent>",
+        "  focus recent --global      Focus the last used window across workspaces",
         "                             Move focus by direction or cycle through the workspace's windows",
         "  move-direction <left|down|up|right>",
         "                             Reorder the focused window in a direction",

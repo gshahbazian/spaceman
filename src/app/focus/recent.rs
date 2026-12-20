@@ -1,11 +1,86 @@
-//! `focus recent`: switch between the two most recently focused windows on the
-//! focused workspace. The history is the Desk Switcher's cross-workspace MRU
-//! (`WindowMru`), filtered to the workspace so this action never leaves it.
+//! `focus recent` uses the Desk Switcher's window history, scoped to the current
+//! workspace unless `--global` is requested. Neither action needs the ⌘Tab Lab.
 
 use super::super::commands::CommandOrigin;
 use super::super::*;
 
 impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
+    /// Reveal a hidden workspace only when the previous window actually needs it.
+    /// A visible pin can belong to a hidden workspace: focus it where it stands.
+    pub(in crate::app) fn focus_recent_global(
+        &mut self,
+        outputs: macos::DisplayOutputs,
+        cancelled: &AtomicBool,
+    ) -> Result<CycleStatus, WorkerError> {
+        let focused = self.current_focus();
+        self.reconcile_mru();
+        let history = self.focus.mru().clone();
+        let visible = self.visible_workspaces(&outputs);
+        let onscreen = self.backend.onscreen_window_frames();
+        for entry in history.entries() {
+            let target = &entry.window;
+            if Some(target) == focused.as_ref() {
+                continue;
+            }
+            let destination = entry.identity.target();
+            if self
+                .switch_target_window(entry.workspace, destination)
+                .as_ref()
+                != Some(target)
+            {
+                continue;
+            }
+            if onscreen
+                .as_ref()
+                .is_some_and(|frames| !frames.contains_key(&target.window_id))
+                && self.backend.confirms_set_aside(target)
+            {
+                continue;
+            }
+            let shown = if self.workspaces.is_pinned(target) {
+                let Some(shown) = self.visible_workspace_under(target, &visible) else {
+                    continue;
+                };
+                shown.workspace
+            } else {
+                entry.workspace
+            };
+            let hidden = !self.is_visible(shown, &outputs);
+            if !hidden && self.parked.contains_key(target) {
+                continue;
+            }
+            // A click just before the shortcut may not have reached the history yet.
+            if let Some(window) = &focused {
+                self.note_mru_focus(window);
+            }
+            if hidden {
+                return self.switch_target(
+                    shown,
+                    Some(destination),
+                    outputs,
+                    cancelled,
+                    CommandOrigin::Explicit,
+                );
+            }
+            self.remember_departing_visible_focus(focused.clone(), shown, shown, &outputs);
+            if let Err(error) =
+                self.focus_tile(focused.clone(), target, &outputs, CommandOrigin::Explicit)
+            {
+                if self
+                    .focus
+                    .in_flight(self.backend.now())
+                    .is_some_and(|request| request.target == *target)
+                {
+                    return Err(error.into());
+                }
+                *self.focus.mru_mut() = history.clone();
+                continue;
+            }
+            return Ok(self.status(0, &outputs));
+        }
+        Ok(self.status(0, &outputs))
+    }
+
     /// Focus the most recently focused window on the focused workspace other
     /// than the focused one, so pressing it again comes back. A workspace with
     /// no other live window (or no focused window) does nothing.

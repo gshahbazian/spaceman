@@ -37,6 +37,7 @@ impl CommandOrigin {
             | WorkerAction::CycleFocus
             | WorkerAction::CycleFocusPrevious
             | WorkerAction::FocusRecent
+            | WorkerAction::FocusRecentGlobal
             | WorkerAction::Focus(_)
             | WorkerAction::MoveFocused(_)
             | WorkerAction::MoveFocusedFollow(_)

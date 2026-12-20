@@ -113,6 +113,11 @@ pub const LAYOUT_ACTIONS: &[Action] = &[
     action("focus-next", "Next window", "focus next"),
     action("focus-prev", "Previous window", "focus prev"),
     action("focus-recent", "Last used window", "focus recent"),
+    action(
+        "focus-recent-global",
+        "Last used window across workspaces",
+        "focus recent --global",
+    ),
     action("focus-left", "Focus left", "focus left"),
     action("focus-down", "Focus down", "focus down"),
     action("focus-up", "Focus up", "focus up"),

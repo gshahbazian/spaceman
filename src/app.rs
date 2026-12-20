@@ -337,6 +337,8 @@ pub(crate) enum WorkerAction {
     CycleFocusPrevious,
     /// `focus recent`: the most recently focused window on the focused workspace.
     FocusRecent,
+    /// `focus recent --global`: the last used window across all workspaces.
+    FocusRecentGlobal,
     Focus(Direction),
     Reorder(Direction),
     ToggleLayout,
@@ -418,6 +420,7 @@ impl WorkerAction {
             Self::CycleFocus => "focus cycle queued".into(),
             Self::CycleFocusPrevious => "reverse focus cycle queued".into(),
             Self::FocusRecent => "focus recent queued".into(),
+            Self::FocusRecentGlobal => "focus recent --global queued".into(),
             Self::Focus(_) => "focus queued".into(),
             Self::Reorder(_) => "directional move queued".into(),
             Self::ToggleLayout => "layout toggle queued".into(),

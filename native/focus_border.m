@@ -8,6 +8,7 @@ typedef struct {
 } SpacemanBorder;
 
 static const CGFloat stroke = 2;
+static const CGFloat windowRadius = 16;
 
 @interface SpacemanRingView : NSView
 @property NSColor *light;
@@ -29,7 +30,7 @@ static const CGFloat stroke = 2;
     self.layer.borderColor = color.CGColor;
     self.layer.borderWidth = stroke;
     self.layer.cornerCurve = kCACornerCurveContinuous;
-    self.layer.cornerRadius = 12 + stroke;
+    self.layer.cornerRadius = windowRadius + stroke;
 }
 @end
 

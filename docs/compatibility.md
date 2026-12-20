@@ -92,7 +92,7 @@ empty gaps between staggered monitors) and re-parks hidden windows before focus-
 display topology changes. Unplugged recovery displays fall back to `main`. Mission Control still
 lists parked windows; see [Known Limitations](limitations.md) to group thumbnails by app.
 
-Spaceman dynamically resolves private `_AXUIElementGetWindow` and SkyLight focus/hotkey symbols (with
+Spaceman dynamically resolves private `_AXUIElementGetWindow` and SkyLight focus, hotkey, and display-corner symbols (with
 automatic public Accessibility/AppKit focus fallback); none require disabling SIP, and Mac App Store
 distribution is not supported. See
 [Security and Privacy › Native Interfaces](security-and-privacy.md#native-interfaces).

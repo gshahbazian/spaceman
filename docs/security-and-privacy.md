@@ -84,6 +84,8 @@ dynamically resolves:
 - HIServices' `GetProcessForPID` and SkyLight's `_SLPSSetFrontProcessWithOptions` /
   `SLPSPostEventRecordTo` to focus a single window without raising sibling windows on other
   displays, falling back to `AXFrontmost` and AppKit activation if unavailable.
+- SkyLight's `SLSDisplayGetCornerRadii` for the optional focus border. If unavailable, the ring
+  keeps its standard radius. This reads display geometry, not window contents.
 - SkyLight's `CGSSetSymbolicHotKeyEnabled` / `CGSIsSymbolicHotKeyEnabled` when `[labs] command_tab =
   true` to disable Dock `⌘Tab`/`⌘⇧Tab` (symbolic hotkeys `1` and `2`) strictly after arming a child
   `spaceman-agent --symbolic-hotkey-watchdog` process over an anonymous pipe. If the agent exits,

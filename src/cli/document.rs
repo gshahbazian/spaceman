@@ -86,6 +86,10 @@ pub(crate) struct SettingsDoc {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub menu_bar_icon: Option<MenuBarIcon>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu_bar_font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu_bar_font_size: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pause_on_builtin_display: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub per_display_workspaces: Option<bool>,
@@ -143,6 +147,8 @@ impl SettingsDoc {
             && self.trackpad_swipe_threshold.is_none()
             && self.trackpad_swipe_suppress_scroll.is_none()
             && self.menu_bar_icon.is_none()
+            && self.menu_bar_font.is_none()
+            && self.menu_bar_font_size.is_none()
             && self.pause_on_builtin_display.is_none()
             && self.per_display_workspaces.is_none()
             && self.float_new_windows.is_none()
@@ -326,6 +332,10 @@ pub(crate) struct EffectiveSettings {
     pub trackpad_swipe_threshold: u8,
     pub trackpad_swipe_suppress_scroll: bool,
     pub menu_bar_icon: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub menu_bar_font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub menu_bar_font_size: Option<u8>,
     pub pause_on_builtin_display: bool,
     pub per_display_workspaces: bool,
     pub float_new_windows: bool,
@@ -449,6 +459,8 @@ impl ConfigDoc {
                 .settings
                 .effective_trackpad_swipe_suppress_scroll(),
             menu_bar_icon: self.settings.effective_menu_bar_icon().as_str(),
+            menu_bar_font: self.settings.menu_bar_font.clone(),
+            menu_bar_font_size: self.settings.menu_bar_font_size,
             pause_on_builtin_display: self.settings.effective_pause_on_builtin_display(),
             per_display_workspaces: self.settings.effective_per_display_workspaces(),
             float_new_windows: self.settings.effective_float_new_windows(),

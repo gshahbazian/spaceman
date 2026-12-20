@@ -726,7 +726,7 @@ impl PreparedAgent {
             return Err(format!("failed to install Spaceman status item: {error}"));
         }
         status_item::set_hud(self.settings.hud);
-        status_item::set_visible(self.settings.menu_bar_icon != crate::config::MenuBarIcon::Off);
+        status_item::set_appearance(self.settings.menu_bar_icon, &self.settings.menu_bar_font);
         let launch_status = login_item::status();
         match &launch_status {
             Ok(status) => status_item::set_launch_at_login(*status),

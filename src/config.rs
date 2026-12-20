@@ -85,6 +85,7 @@ pub struct Config {
     workspace_monitors: Vec<(WorkspaceId, DisplaySelector)>,
     workspace_launches: Vec<(WorkspaceId, Vec<String>)>,
     workspace_order: Vec<WorkspaceId>,
+    pub(crate) menu_bar_font: MenuBarFont,
     shortcuts: Shortcuts,
 }
 
@@ -135,6 +136,12 @@ struct RawConfig {
     shortcuts: RawShortcuts,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct MenuBarFont {
+    pub name: Option<String>,
+    pub size: Option<u8>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawSettings {
@@ -160,6 +167,8 @@ struct RawSettings {
     trackpad_swipe_suppress_scroll: bool,
     #[serde(default)]
     menu_bar_icon: MenuBarIcon,
+    menu_bar_font: Option<String>,
+    menu_bar_font_size: Option<u8>,
     #[serde(default)]
     pause_on_builtin_display: bool,
     #[serde(default)]
@@ -190,6 +199,8 @@ impl Default for RawSettings {
             trackpad_swipe_threshold: None,
             trackpad_swipe_suppress_scroll: true,
             menu_bar_icon: MenuBarIcon::default(),
+            menu_bar_font: None,
+            menu_bar_font_size: None,
             pause_on_builtin_display: false,
             per_display_workspaces: false,
             float_new_windows: false,
@@ -403,6 +414,21 @@ impl Config {
                 workspace_launches.push((id, launch.into_vec()));
             }
         }
+        if raw
+            .settings
+            .menu_bar_font
+            .as_ref()
+            .is_some_and(|name| name.trim().is_empty())
+        {
+            return Err("settings.menu_bar_font cannot be blank".into());
+        }
+        if raw
+            .settings
+            .menu_bar_font_size
+            .is_some_and(|size| !(8..=16).contains(&size))
+        {
+            return Err("settings.menu_bar_font_size must be between 8 and 16 points".into());
+        }
         for (index, workspace) in raw.settings.workspace_order.iter().enumerate() {
             if raw.settings.workspace_order[..index].contains(workspace) {
                 return Err(format!(
@@ -435,6 +461,10 @@ impl Config {
             workspace_monitors,
             workspace_launches,
             workspace_order: raw.settings.workspace_order,
+            menu_bar_font: MenuBarFont {
+                name: raw.settings.menu_bar_font,
+                size: raw.settings.menu_bar_font_size,
+            },
             shortcuts,
         })
     }

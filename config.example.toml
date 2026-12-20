@@ -33,6 +33,8 @@ update_channel = "stable"
 # How the menu bar icon looks: "full" (default) draws a glyph for each display, "compact"
 # one glyph for the focused workspace, and "off" hides it (open Spaceman again for Settings).
 # menu_bar_icon = "full"
+# menu_bar_font = "Menlo-Regular" # Installed PostScript name for workspace labels
+# menu_bar_font_size = 12        # Whole points, 8 through 16
 # Automatically pause tiling (and restore windows) when only a built-in laptop display is
 # connected, and resume automatically when an external display reconnects (default: false).
 # Desktop Macs with no built-in display are never auto-paused.

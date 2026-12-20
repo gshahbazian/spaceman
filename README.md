@@ -114,6 +114,9 @@ action = "route"
 workspace = 3
 ```
 
+For equal-width single-character workspace labels, set `menu_bar_font = "Menlo-Regular"` under
+`[settings]`. See [Configuration](docs/configuration.md) for `menu_bar_font_size` and other options.
+
 Control the running agent or inspect state from Terminal:
 
 ```sh

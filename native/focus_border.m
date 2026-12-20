@@ -34,8 +34,19 @@ static const CGFloat windowRadius = 16;
 }
 @end
 
+@interface SpacemanRingPanel : NSPanel
+@end
+
+@implementation SpacemanRingPanel
+- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen {
+    // The target is already positioned. Clamping its outline below the menu
+    // bar hides the top stroke behind the window and shifts the bottom down.
+    return frameRect;
+}
+@end
+
 static NSPanel *makeRing(void) {
-    NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSZeroRect
+    NSPanel *panel = [[SpacemanRingPanel alloc] initWithContentRect:NSZeroRect
         styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
         backing:NSBackingStoreBuffered defer:NO];
     panel.opaque = NO;

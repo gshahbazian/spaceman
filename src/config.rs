@@ -50,6 +50,7 @@ struct AppSettings {
     trackpad_swipe_suppress_scroll: bool,
     menu_bar_icon: MenuBarIcon,
     focus_border_width: u8,
+    focus_border_color: Option<[u8; 3]>,
     pause_on_builtin_display: bool,
     per_display_workspaces: bool,
     float_new_windows: bool,
@@ -73,6 +74,7 @@ impl Default for AppSettings {
             trackpad_swipe_suppress_scroll: true,
             menu_bar_icon: MenuBarIcon::default(),
             focus_border_width: DEFAULT_FOCUS_BORDER_WIDTH,
+            focus_border_color: None,
             pause_on_builtin_display: false,
             per_display_workspaces: false,
             float_new_windows: false,
@@ -174,6 +176,7 @@ struct RawSettings {
     menu_bar_font: Option<String>,
     menu_bar_font_size: Option<u8>,
     focus_border_width: Option<u8>,
+    focus_border_color: Option<String>,
     #[serde(default)]
     pause_on_builtin_display: bool,
     #[serde(default)]
@@ -207,6 +210,7 @@ impl Default for RawSettings {
             menu_bar_font: None,
             menu_bar_font_size: None,
             focus_border_width: None,
+            focus_border_color: None,
             pause_on_builtin_display: false,
             per_display_workspaces: false,
             float_new_windows: false,
@@ -231,6 +235,19 @@ struct RawGaps {
 }
 
 impl RawSettings {
+    fn border_color(&self) -> Result<Option<[u8; 3]>, String> {
+        let Some(color) = &self.focus_border_color else {
+            return Ok(None);
+        };
+        let rgb = color
+            .strip_prefix('#')
+            .filter(|hex| hex.len() == 6 && !hex.starts_with('+'))
+            .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+            .ok_or("settings.focus_border_color must be a hex color like #FFFFFF")?;
+        let [_, red, green, blue] = rgb.to_be_bytes();
+        Ok(Some([red, green, blue]))
+    }
+
     fn spacing(&self) -> Result<Spacing, String> {
         let gaps = &self.gaps;
         let outer = gaps.outer.map(check_outer).transpose()?;
@@ -465,6 +482,7 @@ impl Config {
                 trackpad_swipe_suppress_scroll: raw.settings.trackpad_swipe_suppress_scroll,
                 menu_bar_icon: raw.settings.menu_bar_icon,
                 focus_border_width,
+                focus_border_color: raw.settings.border_color()?,
                 pause_on_builtin_display: raw.settings.pause_on_builtin_display,
                 per_display_workspaces: raw.settings.per_display_workspaces,
                 float_new_windows: raw.settings.float_new_windows,
@@ -552,6 +570,10 @@ impl Config {
     #[must_use]
     pub const fn menu_bar_icon(&self) -> MenuBarIcon {
         self.settings.menu_bar_icon
+    }
+
+    pub(crate) const fn focus_border_color(&self) -> Option<[u8; 3]> {
+        self.settings.focus_border_color
     }
 
     pub(crate) const fn focus_border_width(&self) -> u8 {

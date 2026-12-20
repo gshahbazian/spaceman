@@ -131,6 +131,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                         .then(|| UiFocusBorder {
                             window_id: window.window_id,
                             stroke_width: self.config.focus_border_width(),
+                            color: self.config.focus_border_color(),
                             display_id: display.id.clone(),
                             screen,
                             frame,

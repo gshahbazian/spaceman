@@ -347,7 +347,9 @@ dim_inactive_displays = false # subtle dark wash over inactive displays
   returns immediately on pause, quit, or crash (see [Controls › ⌘Tab Switcher](controls.md#tab-switcher-lab)).
 - `focus_border`: draws a click-through ring just outside and behind the focused window.
   Set `focus_border_width = 3` under `[settings]` to adjust its thickness (1–8 whole points,
-  default 2). This file-only setting reloads live and doesn't change window gaps. Edges
+  default 2). Set `focus_border_color = "#FFFFFF"` in the same section for pure white, or use
+  any opaque `#RRGGBB` color. Omit it to follow the light and dark themes. Both settings
+  are file-only, reload live, and don't change window gaps. Edges
   flush with the screen can clip the ring. Each bottom corner widens as it approaches a rounded
   bottom corner of the display. Top corners and displays without reported bottom rounding
   keep the standard 16-point radius.

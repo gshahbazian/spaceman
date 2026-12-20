@@ -72,6 +72,7 @@ fn focus_border_and_dim_inactive_displays_track_focused_window_across_monitors()
         Some(UiFocusBorder {
             window_id: w1.window_id,
             stroke_width: 2,
+            color: None,
             display_id: "main-id".into(),
             screen: rect(0, 0, 2560, 1440),
             frame: left,
@@ -86,6 +87,7 @@ fn focus_border_and_dim_inactive_displays_track_focused_window_across_monitors()
         Some(UiFocusBorder {
             window_id: w2.window_id,
             stroke_width: 2,
+            color: None,
             display_id: "sec-id".into(),
             screen: rect(2560, 0, 2560, 1440),
             frame: right,

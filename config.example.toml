@@ -36,6 +36,7 @@ update_channel = "stable"
 # menu_bar_font = "Menlo-Regular" # Installed PostScript name for workspace labels
 # menu_bar_font_size = 12        # Whole points, 8 through 16
 # focus_border_width = 2         # Whole points, 1 through 8; requires [labs] focus_border
+# focus_border_color = "#FFFFFF" # Opaque #RRGGBB; omit to follow the theme
 # Automatically pause tiling (and restore windows) when only a built-in laptop display is
 # connected, and resume automatically when an external display reconnects (default: false).
 # Desktop Macs with no built-in display are never auto-paused.

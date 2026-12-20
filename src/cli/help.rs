@@ -199,7 +199,7 @@ pub(crate) fn config_help(executable: &str) -> String {
         "  - Respects SPACEMAN_CONFIG and SPACEMAN_APPLICATION_SUPPORT.",
         "  - Every write is validated against version-1 schema and replaced atomically.",
         "  - 'reset' removes a key, and any table it empties, back to its default.",
-        "  - settings.workspace_order, menu_bar_font, menu_bar_font_size and focus_border_width are file-only (edit in config.toml; visible in 'config show').",
+        "  - settings.workspace_order, menu_bar_font, menu_bar_font_size, focus_border_width and focus_border_color are file-only (edit in config.toml; visible in 'config show').",
     ]
     .join("\n")
 }

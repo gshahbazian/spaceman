@@ -217,6 +217,27 @@ fn rejects_invalid_rules_and_workspaces() {
 }
 
 #[test]
+fn focus_border_color_is_optional_and_requires_six_hex_digits() {
+    let parse = |color: &str| {
+        Config::parse(&format!(
+            "version = 1\n[settings]\nfocus_border_color = '{color}'"
+        ))
+    };
+    assert_eq!(Config::default().focus_border_color(), None);
+    assert_eq!(
+        parse("#Ff8040").unwrap().focus_border_color(),
+        Some([255, 128, 64])
+    );
+    for invalid in ["FFFFFF", "#FFF", "#FFFFFF00", "#gg0000", "#+12345"] {
+        assert!(
+            parse(invalid)
+                .unwrap_err()
+                .contains("settings.focus_border_color")
+        );
+    }
+}
+
+#[test]
 fn focus_border_width_defaults_to_two_and_accepts_one_through_eight_points() {
     let parse = |width| {
         Config::parse(&format!(

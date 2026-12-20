@@ -286,6 +286,20 @@ option_click_keep_visible = true      # default: true; Option-click won't hide t
 glyph and label; the menu still lists every display), or `"off"` (no menu-bar item; reopen
 `Spaceman.app` or run `spaceman ctl open-settings` to open Settings).
 
+To keep single-character workspace labels the same width, choose an installed monospaced
+font by its PostScript name. These file-only settings reload live and affect only the workspace
+labels in the menu bar, not the dropdown or HUD:
+
+```toml
+[settings]
+menu_bar_font = "Menlo-Regular"
+menu_bar_font_size = 12
+```
+
+A named font defaults to 12 points. The size accepts whole points from 8 through 16; setting
+only the size uses the system font. An unavailable font or omitting both keys preserves the
+original AppKit rendering. Multi-character labels like `10` still take more space.
+
 ## Labs
 
 `[labs]` gates experimental features, all `false` by default. With all switches off, no extra

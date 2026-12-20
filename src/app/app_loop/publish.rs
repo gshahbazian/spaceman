@@ -94,7 +94,7 @@ impl MainThreadAgent {
             self.sync_focus_cues();
         }
         self.sync_swipe_monitor();
-        status_item::set_visible(settings.menu_bar_icon != crate::config::MenuBarIcon::Off);
+        status_item::set_appearance(settings.menu_bar_icon, &settings.menu_bar_font);
         self.focus_follows_mouse = settings.labs.focus_follows_mouse;
         self.hover.interrupt();
         self.input.set_overlay_lab(settings.labs.window_overlay);

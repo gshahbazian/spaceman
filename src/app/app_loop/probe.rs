@@ -28,6 +28,7 @@ pub(in crate::app) struct RuntimeSettingsSnapshot {
     pub(in crate::app) swipe_threshold: SwipeThreshold,
     pub(in crate::app) trackpad_swipe_suppress_scroll: bool,
     pub(in crate::app) menu_bar_icon: MenuBarIcon,
+    pub(in crate::app) menu_bar_font: crate::config::MenuBarFont,
     pub(in crate::app) labs: LabsConfig,
     pub(in crate::app) pause_on_builtin_display: bool,
 }
@@ -42,6 +43,7 @@ impl RuntimeSettingsSnapshot {
             swipe_threshold: config.trackpad_swipe_threshold(),
             trackpad_swipe_suppress_scroll: config.trackpad_swipe_suppress_scroll(),
             menu_bar_icon: config.menu_bar_icon(),
+            menu_bar_font: config.menu_bar_font.clone(),
             labs: config.labs(),
             pause_on_builtin_display: config.pause_on_builtin_display(),
         }
@@ -422,6 +424,7 @@ mod tests {
             },
             trackpad_swipe_suppress_scroll: true,
             menu_bar_icon: MenuBarIcon::Full,
+            menu_bar_font: Default::default(),
             labs: LabsConfig::default(),
             pause_on_builtin_display: false,
         }

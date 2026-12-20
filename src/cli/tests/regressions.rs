@@ -377,6 +377,20 @@ fn write_stdout_line_handles_broken_pipe_cleanly_and_reports_other_write_errors(
 }
 
 #[test]
+fn config_edits_preserve_and_show_menu_bar_font_settings() {
+    let temp = TempConfig::new("menu-bar-font");
+    temp.write(
+        "version = 1\n[settings]\nmenu_bar_font = 'Menlo-Regular'\nmenu_bar_font_size = 13\n",
+    );
+    let set = temp.run(&["config", "set", "menu_bar_icon", "compact"]);
+    assert_eq!(set.exit_code, 0, "{:?}", set.stderr);
+    let show = temp.run(&["config", "show", "--json"]);
+    let show: Value = serde_json::from_str(show.stdout.as_deref().unwrap()).unwrap();
+    assert_eq!(show["settings"]["menu_bar_font"], "Menlo-Regular");
+    assert_eq!(show["settings"]["menu_bar_font_size"], 13);
+}
+
+#[test]
 fn config_commands_keep_and_show_the_workspace_order() {
     let temp = TempConfig::new("workspace-order");
     temp.write("version = 1\n[settings]\nworkspace_order = [1, \"Q\", \"W\"]\n");

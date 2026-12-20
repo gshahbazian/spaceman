@@ -437,6 +437,7 @@ pub struct UiGhostDisplay {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UiFocusBorder {
     pub window_id: u32,
+    pub stroke_width: u8,
     pub display_id: String,
     pub screen: Rect,
     pub frame: Rect,

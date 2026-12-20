@@ -3,17 +3,18 @@
 
 typedef struct {
     CGWindowID target;
+    float stroke;
     int32_t x, y, width, height;
     float light[4], dark[4];
     float bottom[2];
 } SpacemanBorder;
 
-static const CGFloat stroke = 2;
 static const CGFloat windowRadius = 16;
 
 @interface SpacemanRingView : NSView
 @property NSColor *light;
 @property NSColor *dark;
+@property CGFloat stroke;
 @property CGFloat bottomLeft;
 @property CGFloat bottomRight;
 @end
@@ -32,6 +33,7 @@ static const CGFloat windowRadius = 16;
     NSColor *color = [appearance isEqualToString:NSAppearanceNameDarkAqua] ? self.dark : self.light;
     // CALayer has one continuous radius per layer. On rounded displays clip
     // three copies of the same outline to the top and two lower quadrants.
+    CGFloat stroke = self.stroke;
     CALayer *root = self.layer;
     if (self.bottomLeft <= windowRadius && self.bottomRight <= windowRadius) {
         root.sublayers = nil;
@@ -127,7 +129,9 @@ void spaceman_set_focus_border(const SpacemanBorder *border) {
                               border->width, border->height);
     if (!panel) panel = makeRing();
     SpacemanRingView *view = (SpacemanRingView *)panel.contentView;
-    if (view.bottomLeft != border->bottom[0] || view.bottomRight != border->bottom[1]) {
+    if (view.stroke != border->stroke || view.bottomLeft != border->bottom[0] ||
+        view.bottomRight != border->bottom[1]) {
+        view.stroke = border->stroke;
         view.bottomLeft = border->bottom[0];
         view.bottomRight = border->bottom[1];
         view.needsDisplay = YES;
@@ -137,7 +141,7 @@ void spaceman_set_focus_border(const SpacemanBorder *border) {
         view.dark = ringColor(border->dark);
         view.needsDisplay = YES;
     }
-    NSRect outline = NSInsetRect(frame, -stroke, -stroke);
+    NSRect outline = NSInsetRect(frame, -view.stroke, -view.stroke);
     if (!NSEqualSizes(panel.frame.size, outline.size)) view.needsDisplay = YES;
     [panel setFrame:outline display:YES];
     // Click-through alone does not exclude a window from the screenshot picker.

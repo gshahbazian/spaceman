@@ -115,7 +115,8 @@ workspace = 3
 ```
 
 For equal-width single-character workspace labels, set `menu_bar_font = "Menlo-Regular"` under
-`[settings]`. See [Configuration](docs/configuration.md) for `menu_bar_font_size` and other options.
+`[settings]`. With the Focus border Lab enabled, set `focus_border_width = 3` in the same section
+for a thicker ring. See [Configuration](docs/configuration.md) for `menu_bar_font_size` and other options.
 
 Control the running agent or inspect state from Terminal:
 

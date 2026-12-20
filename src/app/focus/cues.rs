@@ -130,6 +130,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                             && eligible_border_frame(frame, screen))
                         .then(|| UiFocusBorder {
                             window_id: window.window_id,
+                            stroke_width: self.config.focus_border_width(),
                             display_id: display.id.clone(),
                             screen,
                             frame,

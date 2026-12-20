@@ -217,6 +217,26 @@ fn rejects_invalid_rules_and_workspaces() {
 }
 
 #[test]
+fn focus_border_width_defaults_to_two_and_accepts_one_through_eight_points() {
+    let parse = |width| {
+        Config::parse(&format!(
+            "version = 1\n[settings]\nfocus_border_width = {width}"
+        ))
+    };
+    assert_eq!(Config::default().focus_border_width(), 2);
+    for width in [1, 3, 8] {
+        assert_eq!(parse(width).unwrap().focus_border_width(), width);
+    }
+    for width in [0, 9] {
+        assert!(
+            parse(width)
+                .unwrap_err()
+                .contains("settings.focus_border_width")
+        );
+    }
+}
+
+#[test]
 fn menu_bar_font_is_optional_and_rejects_invalid_values() {
     let parse = |settings: &str| Config::parse(&format!("version = 1\n[settings]\n{settings}"));
     assert_eq!(parse("").unwrap().menu_bar_font, MenuBarFont::default());

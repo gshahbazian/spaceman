@@ -49,11 +49,14 @@ struct AppSettings {
     trackpad_swipe_threshold: SwipeThreshold,
     trackpad_swipe_suppress_scroll: bool,
     menu_bar_icon: MenuBarIcon,
+    focus_border_width: u8,
     pause_on_builtin_display: bool,
     per_display_workspaces: bool,
     float_new_windows: bool,
     spacing: Spacing,
 }
+
+pub const DEFAULT_FOCUS_BORDER_WIDTH: u8 = 2;
 
 impl Default for AppSettings {
     fn default() -> Self {
@@ -69,6 +72,7 @@ impl Default for AppSettings {
             trackpad_swipe_threshold: SwipeThreshold::default(),
             trackpad_swipe_suppress_scroll: true,
             menu_bar_icon: MenuBarIcon::default(),
+            focus_border_width: DEFAULT_FOCUS_BORDER_WIDTH,
             pause_on_builtin_display: false,
             per_display_workspaces: false,
             float_new_windows: false,
@@ -169,6 +173,7 @@ struct RawSettings {
     menu_bar_icon: MenuBarIcon,
     menu_bar_font: Option<String>,
     menu_bar_font_size: Option<u8>,
+    focus_border_width: Option<u8>,
     #[serde(default)]
     pause_on_builtin_display: bool,
     #[serde(default)]
@@ -201,6 +206,7 @@ impl Default for RawSettings {
             menu_bar_icon: MenuBarIcon::default(),
             menu_bar_font: None,
             menu_bar_font_size: None,
+            focus_border_width: None,
             pause_on_builtin_display: false,
             per_display_workspaces: false,
             float_new_windows: false,
@@ -429,6 +435,13 @@ impl Config {
         {
             return Err("settings.menu_bar_font_size must be between 8 and 16 points".into());
         }
+        let focus_border_width = raw
+            .settings
+            .focus_border_width
+            .unwrap_or(DEFAULT_FOCUS_BORDER_WIDTH);
+        if !(1..=8).contains(&focus_border_width) {
+            return Err("settings.focus_border_width must be between 1 and 8 points".into());
+        }
         for (index, workspace) in raw.settings.workspace_order.iter().enumerate() {
             if raw.settings.workspace_order[..index].contains(workspace) {
                 return Err(format!(
@@ -451,6 +464,7 @@ impl Config {
                 trackpad_swipe_threshold: raw.settings.swipe_threshold()?,
                 trackpad_swipe_suppress_scroll: raw.settings.trackpad_swipe_suppress_scroll,
                 menu_bar_icon: raw.settings.menu_bar_icon,
+                focus_border_width,
                 pause_on_builtin_display: raw.settings.pause_on_builtin_display,
                 per_display_workspaces: raw.settings.per_display_workspaces,
                 float_new_windows: raw.settings.float_new_windows,
@@ -538,6 +552,10 @@ impl Config {
     #[must_use]
     pub const fn menu_bar_icon(&self) -> MenuBarIcon {
         self.settings.menu_bar_icon
+    }
+
+    pub(crate) const fn focus_border_width(&self) -> u8 {
+        self.settings.focus_border_width
     }
 
     #[must_use]

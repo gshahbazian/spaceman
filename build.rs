@@ -8,6 +8,7 @@ fn main() {
     }
 
     println!("cargo:rerun-if-changed=native/permission_guide.m");
+    println!("cargo:rerun-if-changed=native/focus_border.m");
     println!("cargo:rustc-link-lib=framework=AppKit");
     println!("cargo:rustc-link-lib=framework=ApplicationServices");
     println!("cargo:rustc-link-lib=framework=CoreGraphics");
@@ -16,6 +17,7 @@ fn main() {
 
     cc::Build::new()
         .file("native/permission_guide.m")
+        .file("native/focus_border.m")
         .flag("-fobjc-arc")
         .compile("spaceman_permission_guide");
 }

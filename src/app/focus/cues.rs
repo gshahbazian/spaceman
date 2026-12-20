@@ -129,6 +129,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                             && !native_fullscreen
                             && eligible_border_frame(frame, screen))
                         .then(|| UiFocusBorder {
+                            window_id: window.window_id,
                             display_id: display.id.clone(),
                             screen,
                             frame,

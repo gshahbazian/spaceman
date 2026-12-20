@@ -19,7 +19,7 @@ fn bottom_corners(cue: &UiFocusBorder, [left, right]: [f32; 2]) -> [f32; 2] {
     let frame = cue.frame;
     let screen = cue.screen;
     let bottom_gap = (screen.y + screen.height - frame.y - frame.height).max(0);
-    let radius = |r: f32, gap: i32| (r - 0.5 * gap.max(bottom_gap) as f32).max(12.0);
+    let radius = |r: f32, gap: i32| (r - 0.5 * gap.max(bottom_gap) as f32).max(16.0);
     [
         radius(left, frame.x - screen.x),
         radius(right, screen.x + screen.width - frame.x - frame.width),
@@ -78,13 +78,13 @@ mod tests {
             },
         };
         let radii = [40.0, 48.0];
-        assert_eq!(bottom_corners(&cue, radii), [37.0, 12.0]);
+        assert_eq!(bottom_corners(&cue, radii), [37.0, 16.0]);
         cue.frame.width = 974;
         assert_eq!(bottom_corners(&cue, radii), [37.0, 38.0]);
         cue.frame.y = 169;
         assert_eq!(bottom_corners(&cue, radii), [24.5, 32.5]);
         cue.frame.y = 100;
-        assert_eq!(bottom_corners(&cue, radii), [12.0; 2]);
+        assert_eq!(bottom_corners(&cue, radii), [16.0; 2]);
     }
 
     #[test]
@@ -105,7 +105,7 @@ mod tests {
                 height: 600,
             },
         };
-        assert_eq!(bottom_corners(&cue, [40.0, 0.0]), [40.0, 12.0]);
-        assert_eq!(bottom_corners(&cue, [0.0; 2]), [12.0; 2]);
+        assert_eq!(bottom_corners(&cue, [40.0, 0.0]), [40.0, 16.0]);
+        assert_eq!(bottom_corners(&cue, [0.0; 2]), [16.0; 2]);
     }
 }

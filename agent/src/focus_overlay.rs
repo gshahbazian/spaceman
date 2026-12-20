@@ -41,6 +41,7 @@ const DIM_FADE: Duration = Duration::from_millis(110);
 #[derive(Default)]
 struct BorderState {
     border: Option<UiFocusBorder>,
+    bottom_radii: [f32; 2],
     display: Option<u32>,
     visible: bool,
     reduce_motion: bool,
@@ -167,13 +168,24 @@ pub fn local_rect(border: &UiFocusBorder) -> (f32, f32, f32, f32) {
     overlay::local_rect(border.frame, border.screen)
 }
 
+// macOS widens each bottom corner independently near a rounded display edge.
+// The measured falloff is half a point per point of the larger gap to the two
+// edges. Use full screen bounds, not the work area above the Dock.
+fn border_corners(border: &UiFocusBorder, [left, right]: [f32; 2]) -> [f32; 4] {
+    let (x, y, width, height) = local_rect(border);
+    let bottom_gap = (border.screen.height as f32 - y - height).max(0.0);
+    let right_gap = border.screen.width as f32 - x - width;
+    let radius = |screen: f32, gap: f32| RADIUS.max(screen - 0.5 * gap.max(bottom_gap));
+    [RADIUS, RADIUS, radius(right, right_gap), radius(left, x)]
+}
+
 #[must_use]
-pub fn border_el(border: &UiFocusBorder, ring: Color) -> El {
+pub fn border_el(border: &UiFocusBorder, ring: Color, bottom_radii: [f32; 2]) -> El {
     let (x, y, width, height) = local_rect(border);
     el().key(format!("focus-border-{}", border.display_id))
         .absolute(x, y)
         .size(width, height)
-        .radius(RADIUS)
+        .corners(border_corners(border, bottom_radii))
         .continuous_corners()
         .border(BORDER_WIDTH, ring.alpha(BORDER_ALPHA))
         .motion(TRAVEL)
@@ -285,6 +297,16 @@ impl FocusOverlayDriver {
         });
         let border_handle = self.border.clone();
         self.border.update_if(move |state, tx| {
+            // A moving window only needs new gaps, not another SkyLight query.
+            if let Some((border, display)) = &next_border
+                && (state.display != Some(*display)
+                    || state
+                        .border
+                        .as_ref()
+                        .is_none_or(|old| old.screen != border.screen))
+            {
+                state.bottom_radii = spaceman::macos::display_bottom_radii(*display);
+            }
             let was_watching = state.watch_topology;
             let action = state.apply(
                 next_border,
@@ -426,7 +448,10 @@ fn border_view(state: &BorderState, cx: &mut Cx<BorderState>) -> El {
         cx.reduced_motion(true);
     }
     let ring = rune_theme_opencode::kit(cx.system_dark()).c.border_focus;
-    let content = state.border.as_ref().map(|border| border_el(border, ring));
+    let content = state
+        .border
+        .as_ref()
+        .map(|border| border_el(border, ring, state.bottom_radii));
     el().key("focus-border-overlay")
         .w_full()
         .h_full()
@@ -455,6 +480,68 @@ mod tests {
             screen,
             frame,
         }
+    }
+
+    #[test]
+    fn bottom_corners_follow_the_larger_gap_on_each_side() {
+        let screen = Rect {
+            x: -1000,
+            y: -200,
+            width: 1000,
+            height: 800,
+        };
+        let mut border = sample(
+            "left",
+            screen,
+            Rect {
+                x: -994,
+                y: 194,
+                width: 400,
+                height: 400,
+            },
+        );
+        // Six-point gaps to the left and bottom edges, far from the right.
+        assert_eq!(
+            border_corners(&border, [40.0, 48.0]),
+            [12.0, 12.0, 12.0, 37.0]
+        );
+        border.frame.width = 974;
+        assert_eq!(
+            border_corners(&border, [40.0, 48.0]),
+            [12.0, 12.0, 38.0, 37.0]
+        );
+        border.frame.y = 169;
+        assert_eq!(
+            border_corners(&border, [40.0, 48.0]),
+            [12.0, 12.0, 32.5, 24.5]
+        );
+        border.frame.y = 100;
+        assert_eq!(border_corners(&border, [40.0, 48.0]), [RADIUS; 4]);
+    }
+
+    #[test]
+    fn overhang_never_exceeds_display_radius_and_square_screens_keep_the_base() {
+        let screen = Rect {
+            x: 0,
+            y: 0,
+            width: 800,
+            height: 600,
+        };
+        let border = sample(
+            "main",
+            screen,
+            Rect {
+                x: -10,
+                y: 10,
+                width: 820,
+                height: 600,
+            },
+        );
+        assert_eq!(
+            border_corners(&border, [40.0, 0.0]),
+            [12.0, 12.0, 12.0, 40.0]
+        );
+        assert_eq!(border_corners(&border, [0.0; 2]), [RADIUS; 4]);
     }
 
     #[test]

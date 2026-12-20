@@ -347,7 +347,7 @@ dim_inactive_displays = false # subtle dark wash over inactive displays
 - `focus_border`: draws a click-through ring just outside and behind the focused window. Edges
   flush with the screen can clip the ring. Each bottom corner widens as it approaches a rounded
   bottom corner of the display. Top corners and displays without reported bottom rounding
-  keep the standard 12-point radius.
+  keep the standard 16-point radius.
 - `dim_inactive_displays`: dims inactive displays when multiple displays are connected.
 - `swipe_scrub`: turns horizontal trackpad workspace swipes into a finger-tracked Workspace HUD
   picker that previews across workspaces and commits one switch on release (see

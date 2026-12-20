@@ -9,6 +9,7 @@ typedef struct {
 } SpacemanBorder;
 
 static const CGFloat stroke = 2;
+static const CGFloat windowRadius = 16;
 
 @interface SpacemanRingView : NSView
 @property NSColor *light;
@@ -32,12 +33,12 @@ static const CGFloat stroke = 2;
     // CALayer has one continuous radius per layer. On rounded displays clip
     // three copies of the same outline to the top and two lower quadrants.
     CALayer *root = self.layer;
-    if (self.bottomLeft <= 12 && self.bottomRight <= 12) {
+    if (self.bottomLeft <= windowRadius && self.bottomRight <= windowRadius) {
         root.sublayers = nil;
         root.borderColor = color.CGColor;
         root.borderWidth = stroke;
         root.cornerCurve = kCACornerCurveContinuous;
-        root.cornerRadius = 12 + stroke;
+        root.cornerRadius = windowRadius + stroke;
         return;
     }
     root.borderWidth = 0;
@@ -45,7 +46,7 @@ static const CGFloat stroke = 2;
     CGRect bottom, sections[3];
     CGRectDivide(bounds, &bottom, &sections[0], floor(CGRectGetHeight(bounds) / 2), CGRectMinYEdge);
     CGRectDivide(bottom, &sections[1], &sections[2], floor(CGRectGetWidth(bounds) / 2), CGRectMinXEdge);
-    CGFloat radii[] = {12, self.bottomLeft, self.bottomRight};
+    CGFloat radii[] = {windowRadius, self.bottomLeft, self.bottomRight};
     for (NSUInteger i = 0; i < 3; i++) {
         if (root.sublayers.count <= i) {
             CALayer *clip = [CALayer layer];

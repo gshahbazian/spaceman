@@ -18,7 +18,11 @@ use crate::overlay::{self, DIM_PANEL_NAMES, DISPLAY_CHECK, PanelAction};
 const DIM_ALPHA: f32 = 0.24;
 const DIM_FADE: Duration = Duration::from_millis(110);
 
-fn ring_color(dark: bool) -> [f32; 4] {
+fn ring_color(dark: bool, custom: Option<[u8; 3]>) -> [f32; 4] {
+    if let Some(rgb) = custom {
+        let [r, g, b] = rgb.map(|channel| f32::from(channel) / 255.0);
+        return [r, g, b, 1.0];
+    }
     let color = rune_theme_opencode::kit(dark).c.border_focus;
     let [r, g, b, _] = color.alpha(1.0).premul_srgb(1.0);
     [r, g, b, 0.92]
@@ -111,7 +115,12 @@ pub fn install<S: 'static>(app: &mut rune::App<S>) -> FocusOverlayDriver {
 impl FocusOverlayDriver {
     /// The bridge publishes only changed cues, including same-frame target swaps.
     pub fn apply(&self, cues: UiFocusCues) {
-        macos::set_focus_border(cues.border.as_ref(), ring_color(false), ring_color(true));
+        let color = cues.border.as_ref().and_then(|border| border.color);
+        macos::set_focus_border(
+            cues.border.as_ref(),
+            ring_color(false, color),
+            ring_color(true, color),
+        );
         if let Ok(mut panels) = self.shared.lock()
             && panels.desired != cues.dimmed_displays
         {
@@ -211,6 +220,14 @@ fn dim_view(_state: &DimState, _cx: &mut Cx<DimState>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_border_is_opaque_in_both_appearances() {
+        for dark in [false, true] {
+            assert_eq!(ring_color(dark, Some([255; 3])), [1.0; 4]);
+            assert_eq!(ring_color(dark, None)[3], 0.92);
+        }
+    }
 
     #[test]
     fn assign_dim_panels_keeps_existing_slots_stable_and_clears_active_display() {

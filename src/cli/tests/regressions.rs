@@ -377,14 +377,15 @@ fn write_stdout_line_handles_broken_pipe_cleanly_and_reports_other_write_errors(
 }
 
 #[test]
-fn config_edits_preserve_and_show_focus_border_width() {
+fn config_edits_preserve_and_show_focus_border_settings() {
     let temp = TempConfig::new("focus-border-width");
-    temp.write("version = 1\n[settings]\nfocus_border_width = 3\n");
+    temp.write("version = 1\n[settings]\nfocus_border_width = 3\nfocus_border_color = '#FFFFFF'\n");
     let set = temp.run(&["config", "set", "labs.focus_border", "true"]);
     assert_eq!(set.exit_code, 0, "{:?}", set.stderr);
     let show = temp.run(&["config", "show", "--json"]);
     let show: Value = serde_json::from_str(show.stdout.as_deref().unwrap()).unwrap();
     assert_eq!(show["settings"]["focus_border_width"], 3);
+    assert_eq!(show["settings"]["focus_border_color"], "#FFFFFF");
 }
 
 #[test]

@@ -438,6 +438,7 @@ pub struct UiGhostDisplay {
 pub struct UiFocusBorder {
     pub window_id: u32,
     pub stroke_width: u8,
+    pub color: Option<[u8; 3]>,
     pub display_id: String,
     pub screen: Rect,
     pub frame: Rect,

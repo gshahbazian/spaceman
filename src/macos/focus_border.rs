@@ -66,6 +66,7 @@ mod tests {
         let mut cue = UiFocusBorder {
             window_id: 1,
             stroke_width: 2,
+            color: None,
             display_id: "left".into(),
             screen: Rect {
                 x: -1000,
@@ -95,6 +96,7 @@ mod tests {
         let cue = UiFocusBorder {
             window_id: 1,
             stroke_width: 2,
+            color: None,
             display_id: "main".into(),
             screen: Rect {
                 x: 0,

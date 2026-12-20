@@ -136,9 +136,11 @@ void spaceman_set_focus_border(const SpacemanBorder *border) {
         view.bottomRight = border->bottom[1];
         view.needsDisplay = YES;
     }
-    if (!view.light) {
-        view.light = ringColor(border->light);
-        view.dark = ringColor(border->dark);
+    NSColor *light = ringColor(border->light);
+    NSColor *dark = ringColor(border->dark);
+    if (![view.light isEqual:light] || ![view.dark isEqual:dark]) {
+        view.light = light;
+        view.dark = dark;
         view.needsDisplay = YES;
     }
     NSRect outline = NSInsetRect(frame, -view.stroke, -view.stroke);

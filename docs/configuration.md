@@ -323,7 +323,7 @@ dim_inactive_displays = false # subtle dark wash over inactive displays
 - `command_tab`: hands `⌘Tab` and `⌘⇧Tab` to Spaceman's cross-workspace Desk Switcher while tiling
   runs, guarded by a pipe-EOF watchdog and `spaceman ctl restore-command-tab` so native Dock `⌘Tab`
   returns immediately on pause, quit, or crash (see [Controls › ⌘Tab Switcher](controls.md#tab-switcher-lab)).
-- `focus_border`: draws a subtle click-through highlight ring around the focused window.
+- `focus_border`: draws a click-through ring just outside and behind the focused window. It follows focus immediately, without covering the window in the macOS screenshot picker. Edges flush with the screen can clip the ring.
 - `dim_inactive_displays`: dims inactive displays when multiple displays are connected.
 - `swipe_scrub`: turns horizontal trackpad workspace swipes into a finger-tracked Workspace HUD
   picker that previews across workspaces and commits one switch on release (see

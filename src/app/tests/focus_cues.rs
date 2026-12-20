@@ -70,6 +70,7 @@ fn focus_border_and_dim_inactive_displays_track_focused_window_across_monitors()
     assert_eq!(
         cues.border,
         Some(UiFocusBorder {
+            window_id: w1.window_id,
             display_id: "main-id".into(),
             screen: rect(0, 0, 2560, 1440),
             frame: left,
@@ -82,12 +83,29 @@ fn focus_border_and_dim_inactive_displays_track_focused_window_across_monitors()
     assert_eq!(
         cues.border,
         Some(UiFocusBorder {
+            window_id: w2.window_id,
             display_id: "sec-id".into(),
             screen: rect(2560, 0, 2560, 1440),
             frame: right,
         })
     );
     assert_eq!(cues.dimmed_displays, vec!["main-id".to_owned()]);
+}
+
+#[test]
+fn same_frame_focus_change_retargets_the_native_border() {
+    let first = window(10);
+    let second = window(20);
+    let frame = rect(100, 100, 800, 600);
+    let mut backend = FakeBackend::default();
+    backend.frames.insert(first.clone(), frame);
+    backend.frames.insert(second.clone(), frame);
+    let mut rt = runtime_with_labs("version = 1\n[labs]\nfocus_border = true\n", backend);
+    let outs = single_display_outputs();
+    let before = rt.focus_cues(&outs, Some(&first), Some(&first));
+    let after = rt.focus_cues(&outs, Some(&second), Some(&second));
+    assert_ne!(before, after);
+    assert_eq!(after.border.map(|b| b.window_id), Some(second.window_id));
 }
 
 #[test]

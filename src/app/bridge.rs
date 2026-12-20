@@ -433,9 +433,10 @@ pub struct UiGhostDisplay {
 }
 
 /// Active-window highlight ring geometry for `[labs] focus_border` (#886).
-/// Contains only display ID and screen/window bounds (never window titles).
+/// Include the physical window ID so same-frame focus changes also reorder the ring.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UiFocusBorder {
+    pub window_id: u32,
     pub display_id: String,
     pub screen: Rect,
     pub frame: Rect,

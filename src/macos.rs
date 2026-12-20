@@ -5,6 +5,7 @@ pub(crate) mod classify;
 mod display_link;
 mod displays;
 mod events;
+mod focus_border;
 mod keys;
 mod observe;
 mod option_click;
@@ -52,6 +53,7 @@ pub use displays::{
     displays_asleep, outputs,
 };
 pub use events::WindowEventMonitor;
+pub use focus_border::set_focus_border;
 pub use keys::{KeyEvent, KeyMonitor, TapDisabled, key_press};
 pub use option_click::OptionClickGuard;
 #[cfg(feature = "motion")]

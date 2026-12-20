@@ -1,12 +1,5 @@
-//! Non-activating click-through focus cues for `[labs] focus_border` and
-//! `[labs] dim_inactive_displays` (#886).
-//!
-//! Draws two independent, zero-title visual cues with `OverlayInput::None` at
-//! `spaceman::macos::CLICK_THROUGH_OVERLAY_LEVEL` (below Dock, Spotlight, Menu Bar,
-//! Workspace HUD, Window Overlay, and Desk Switcher; skipped by Focus follows mouse):
-//! - A crisp rounded focus ring over the active window on its display (`Spaceman Focus Border`).
-//! - A subtle dark veil over each inactive display when multiple displays are connected
-//!   (`Spaceman Focus Dim 1..8`).
+//! The focus ring sits behind one native window. Only inactive-display dimming
+//! needs full-screen Rune panels or a display topology timer.
 
 use std::{
     collections::HashMap,
@@ -15,213 +8,70 @@ use std::{
 };
 
 use rune::{
-    Color, Cx, DisplayTarget, El, KeyPolicy, NativeDisplayId, OverlayHandle, OverlayInput,
-    OverlayOptions, OverlayPlacement, OverlaySpec, Spring, Tx, el,
+    Color, Cx, El, KeyPolicy, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement,
+    OverlaySpec, Tx, el,
 };
-use spaceman::{
-    app::{UiFocusBorder, UiFocusCues},
-    macos::CLICK_THROUGH_OVERLAY_LEVEL,
-};
+use spaceman::{app::UiFocusCues, macos};
 
-use crate::overlay::{self, DIM_PANEL_NAMES, DISPLAY_CHECK, PanelAction, REVEAL_FADE};
+use crate::overlay::{self, DIM_PANEL_NAMES, DISPLAY_CHECK, PanelAction};
 
-/// Matches macOS window corners (`window_overlay::dim::RADIUS` and `drag_overlay::RADIUS`).
-pub const RADIUS: f32 = 12.0;
-pub const BORDER_WIDTH: f32 = 2.0;
-pub const BORDER_ALPHA: f32 = 0.92;
-/// Subtle dark veil over inactive displays: dark enough that your eyes snap to the active
-/// monitor, light enough that reference docs and chat stay readable.
-pub const DIM_ALPHA: f32 = 0.24;
-/// Travel spring between focused windows on the same display.
-pub const TRAVEL: Spring = Spring::new(0.14, 0.0);
-
-const BORDER_LEAVE_FADE: Duration = Duration::from_millis(90);
+const DIM_ALPHA: f32 = 0.24;
 const DIM_FADE: Duration = Duration::from_millis(110);
 
-#[derive(Default)]
-struct BorderState {
-    border: Option<UiFocusBorder>,
-    bottom_radii: [f32; 2],
-    display: Option<u32>,
-    visible: bool,
-    reduce_motion: bool,
-    topology_poll: Option<Arc<dyn Fn() + Send + Sync>>,
-    watch_topology: bool,
-}
-
-impl BorderState {
-    fn apply(
-        &mut self,
-        next: Option<(UiFocusBorder, u32)>,
-        connected_ids: &[u32],
-        reduce_motion: bool,
-        watch_topology: bool,
-    ) -> PanelAction {
-        self.watch_topology = watch_topology;
-        match next {
-            Some((border, display)) => {
-                let retarget = self.display != Some(display);
-                let was_visible = self.visible;
-                if was_visible
-                    && !retarget
-                    && self.border.as_ref() == Some(&border)
-                    && self.reduce_motion == reduce_motion
-                {
-                    return PanelAction::Noop;
-                }
-                self.display = Some(display);
-                self.visible = true;
-                self.border = Some(border);
-                self.reduce_motion = reduce_motion;
-                let instant = !was_visible || retarget || reduce_motion;
-                if was_visible {
-                    PanelAction::Update {
-                        display,
-                        retarget,
-                        instant,
-                    }
-                } else {
-                    PanelAction::Show {
-                        display,
-                        retarget,
-                        instant,
-                    }
-                }
-            }
-            None => {
-                if !self.visible {
-                    return PanelAction::Noop;
-                }
-                // Keep `self.border` mounted so the NSPanel fade-out animates the painted
-                // ring cleanly in WindowServer instead of snapping to an empty tree. Hide
-                // immediately if the panel's display disconnected so macOS never fades a
-                // relocated panel out over the surviving display.
-                let disconnected = self.display.is_some_and(|id| !connected_ids.contains(&id));
-                self.visible = false;
-                self.display = None;
-                self.reduce_motion = reduce_motion;
-                PanelAction::Hide {
-                    instant: reduce_motion || disconnected,
-                }
-            }
-        }
-    }
+fn ring_color(dark: bool) -> [f32; 4] {
+    let color = rune_theme_opencode::kit(dark).c.border_focus;
+    let [r, g, b, _] = color.alpha(1.0).premul_srgb(1.0);
+    [r, g, b, 0.92]
 }
 
 #[derive(Default)]
 struct DimState {
     display: Option<u32>,
-    visible: bool,
     reduce_motion: bool,
+    topology_poll: Option<Arc<dyn Fn() + Send + Sync>>,
+    watch_topology: bool,
 }
 
 impl DimState {
-    fn apply(
-        &mut self,
-        next: Option<u32>,
-        connected_ids: &[u32],
-        reduce_motion: bool,
-    ) -> PanelAction {
-        match next {
-            Some(display) => {
-                let retarget = self.display != Some(display);
-                let was_visible = self.visible;
-                if was_visible && !retarget && self.reduce_motion == reduce_motion {
-                    return PanelAction::Noop;
-                }
-                self.display = Some(display);
-                self.visible = true;
-                self.reduce_motion = reduce_motion;
-                let instant = !was_visible || retarget || reduce_motion;
-                if was_visible {
-                    PanelAction::Update {
-                        display,
-                        retarget,
-                        instant,
-                    }
-                } else {
-                    PanelAction::Show {
-                        display,
-                        retarget,
-                        instant,
-                    }
-                }
-            }
-            None => {
-                if !self.visible {
-                    return PanelAction::Noop;
-                }
-                let disconnected = self.display.is_some_and(|id| !connected_ids.contains(&id));
-                self.visible = false;
-                self.display = None;
-                self.reduce_motion = reduce_motion;
-                PanelAction::Hide {
-                    instant: reduce_motion || disconnected,
-                }
-            }
+    fn apply(&mut self, next: Option<u32>, connected: &[u32], reduce_motion: bool) -> PanelAction {
+        let previous = std::mem::replace(&mut self.display, next);
+        let motion_changed = self.reduce_motion != reduce_motion;
+        self.reduce_motion = reduce_motion;
+        match (previous, next) {
+            (None, None) => PanelAction::Noop,
+            (Some(id), None) => PanelAction::Hide {
+                instant: reduce_motion || !connected.contains(&id),
+            },
+            (None, Some(display)) => PanelAction::Show {
+                display,
+                retarget: true,
+                instant: true,
+            },
+            (Some(old), Some(display)) if old == display && !motion_changed => PanelAction::Noop,
+            (Some(old), Some(display)) => PanelAction::Update {
+                display,
+                retarget: old != display,
+                instant: old != display || reduce_motion,
+            },
         }
     }
-}
-
-#[must_use]
-pub fn local_rect(border: &UiFocusBorder) -> (f32, f32, f32, f32) {
-    overlay::local_rect(border.frame, border.screen)
-}
-
-// macOS widens each bottom corner independently near a rounded display edge.
-// The measured falloff is half a point per point of the larger gap to the two
-// edges. Use full screen bounds, not the work area above the Dock.
-fn border_corners(border: &UiFocusBorder, [left, right]: [f32; 2]) -> [f32; 4] {
-    let (x, y, width, height) = local_rect(border);
-    let bottom_gap = (border.screen.height as f32 - y - height).max(0.0);
-    let right_gap = border.screen.width as f32 - x - width;
-    let radius = |screen: f32, gap: f32| RADIUS.max(screen - 0.5 * gap.max(bottom_gap));
-    [RADIUS, RADIUS, radius(right, right_gap), radius(left, x)]
-}
-
-#[must_use]
-pub fn border_el(border: &UiFocusBorder, ring: Color, bottom_radii: [f32; 2]) -> El {
-    let (x, y, width, height) = local_rect(border);
-    el().key(format!("focus-border-{}", border.display_id))
-        .absolute(x, y)
-        .size(width, height)
-        .corners(border_corners(border, bottom_radii))
-        .continuous_corners()
-        .border(BORDER_WIDTH, ring.alpha(BORDER_ALPHA))
-        .motion(TRAVEL)
-        .a11y_hidden()
 }
 
 struct SharedPanels {
     dims: Vec<OverlayHandle<DimState>>,
     assigned: Vec<Option<u32>>,
-    desired: UiFocusCues,
+    desired: Vec<String>,
     last_connected: HashMap<String, u32>,
 }
 
 #[derive(Clone)]
 pub struct FocusOverlayDriver {
-    border: OverlayHandle<BorderState>,
     shared: Arc<Mutex<SharedPanels>>,
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn install<S: 'static>(app: &mut rune::App<S>) -> FocusOverlayDriver {
-    let border_spec = OverlaySpec::new("Spaceman Focus Border", (800.0, 600.0), border_view)
-        .options(OverlayOptions {
-            placement: Some(OverlayPlacement::FullScreen),
-            input: OverlayInput::None,
-            keys: KeyPolicy::None,
-            prewarm: false,
-            ..Default::default()
-        })
-        .macos_level(CLICK_THROUGH_OVERLAY_LEVEL as isize)
-        .animate_reveal()
-        .release_gpu_when_hidden()
-        .poll(topology_poll);
-    let border = app.overlay(border_spec, BorderState::default());
-
-    let dims: Vec<OverlayHandle<DimState>> = DIM_PANEL_NAMES
+    let dims: Vec<_> = DIM_PANEL_NAMES
         .iter()
         .map(|&name| {
             let spec = OverlaySpec::new(name, (800.0, 600.0), dim_view)
@@ -232,167 +82,79 @@ pub fn install<S: 'static>(app: &mut rune::App<S>) -> FocusOverlayDriver {
                     prewarm: false,
                     ..Default::default()
                 })
-                .macos_level(CLICK_THROUGH_OVERLAY_LEVEL as isize)
-                .release_gpu_when_hidden();
+                .macos_level(macos::CLICK_THROUGH_OVERLAY_LEVEL as isize)
+                .release_gpu_when_hidden()
+                .poll(topology_poll);
             app.overlay(spec, DimState::default())
         })
         .collect();
-    let assigned = vec![None; dims.len()];
-
-    let driver = FocusOverlayDriver {
-        border: border.clone(),
-        shared: Arc::new(Mutex::new(SharedPanels {
-            dims,
-            assigned,
-            desired: UiFocusCues::default(),
-            last_connected: HashMap::new(),
-        })),
-    };
-    let poll_driver = driver.clone();
-    border.update(move |state, _| {
-        state.topology_poll = Some(Arc::new(move || poll_driver.recheck_topology()));
+    let poll_panel = dims[0].clone();
+    let shared = Arc::new(Mutex::new(SharedPanels {
+        assigned: vec![None; dims.len()],
+        dims,
+        desired: Vec::new(),
+        last_connected: HashMap::new(),
+    }));
+    let weak = Arc::downgrade(&shared);
+    poll_panel.update(move |state, _| {
+        state.topology_poll = Some(Arc::new(move || {
+            if let Some(shared) = weak.upgrade()
+                && let Ok(mut panels) = shared.lock()
+            {
+                panels.reconcile(None);
+            }
+        }));
     });
-    driver
+    FocusOverlayDriver { shared }
 }
 
 impl FocusOverlayDriver {
-    /// Call on the main thread, where connected displays and Reduce Motion are read.
+    /// The bridge publishes only changed cues, including same-frame target swaps.
     pub fn apply(&self, cues: UiFocusCues) {
-        let connected = overlay::display_ids();
-        let reduce_motion = overlay::reduce_motion();
-        let Ok(mut shared) = self.shared.lock() else {
-            return;
-        };
-        shared.desired = cues;
-        shared.last_connected.clone_from(&connected);
-        self.reconcile_locked(&mut shared, &connected, reduce_motion);
+        macos::set_focus_border(cues.border.as_ref(), ring_color(false), ring_color(true));
+        if let Ok(mut panels) = self.shared.lock()
+            && panels.desired != cues.dimmed_displays
+        {
+            panels.reconcile(Some(cues.dimmed_displays));
+        }
     }
+}
 
-    fn recheck_topology(&self) {
+impl SharedPanels {
+    fn reconcile(&mut self, desired: Option<Vec<String>>) {
         let connected = overlay::display_ids();
-        let reduce_motion = overlay::reduce_motion();
-        let Ok(mut shared) = self.shared.lock() else {
-            return;
-        };
-        if shared.last_connected == connected {
+        if let Some(desired) = desired {
+            self.desired = desired;
+        } else if self.last_connected == connected {
             return;
         }
-        shared.last_connected.clone_from(&connected);
-        self.reconcile_locked(&mut shared, &connected, reduce_motion);
-    }
-
-    fn reconcile_locked(
-        &self,
-        shared: &mut SharedPanels,
-        connected: &HashMap<String, u32>,
-        reduce_motion: bool,
-    ) {
-        let watch_topology =
-            shared.desired.border.is_some() || !shared.desired.dimmed_displays.is_empty();
-        let connected_ids: Vec<u32> = connected.values().copied().collect();
-        let border_connected = connected_ids.clone();
-        let next_border = shared.desired.border.as_ref().and_then(|border| {
-            let native = *connected.get(&border.display_id)?;
-            Some((border.clone(), native))
-        });
-        let border_handle = self.border.clone();
-        self.border.update_if(move |state, tx| {
-            // A moving window only needs new gaps, not another SkyLight query.
-            if let Some((border, display)) = &next_border
-                && (state.display != Some(*display)
-                    || state
-                        .border
-                        .as_ref()
-                        .is_none_or(|old| old.screen != border.screen))
-            {
-                state.bottom_radii = spaceman::macos::display_bottom_radii(*display);
-            }
-            let was_watching = state.watch_topology;
-            let action = state.apply(
-                next_border,
-                &border_connected,
-                reduce_motion,
-                watch_topology,
-            );
-            if watch_topology && (!was_watching || action != PanelAction::Noop) {
-                tx.wake_after(DISPLAY_CHECK);
-            }
-            match action {
-                PanelAction::Noop => false,
-                PanelAction::Show {
-                    display,
-                    retarget,
-                    instant,
-                } => {
-                    if retarget {
-                        border_handle
-                            .set_display(DisplayTarget::Native(NativeDisplayId::MacOS(display)));
-                    }
-                    if instant {
-                        tx.instant();
-                    }
-                    if reduce_motion {
-                        border_handle.show();
-                    } else {
-                        border_handle.fade_in(REVEAL_FADE);
-                    }
-                    true
-                }
-                PanelAction::Update {
-                    display,
-                    retarget,
-                    instant,
-                } => {
-                    if retarget {
-                        border_handle
-                            .set_display(DisplayTarget::Native(NativeDisplayId::MacOS(display)));
-                    }
-                    if instant {
-                        tx.instant();
-                    }
-                    true
-                }
-                PanelAction::Hide { instant } => {
-                    if instant {
-                        tx.instant();
-                        border_handle.hide();
-                    } else {
-                        border_handle.fade_out(BORDER_LEAVE_FADE);
-                    }
-                    false
-                }
-            }
-        });
-
-        let mut wanted_dims: Vec<u32> = shared
+        self.last_connected = connected;
+        let reduce_motion = overlay::reduce_motion();
+        let connected_ids: Vec<_> = self.last_connected.values().copied().collect();
+        let mut wanted: Vec<_> = self
             .desired
-            .dimmed_displays
             .iter()
-            .filter_map(|id| connected.get(id).copied())
+            .filter_map(|id| self.last_connected.get(id).copied())
             .collect();
-        wanted_dims.sort_unstable();
-        wanted_dims.dedup();
-        let next_assigned = overlay::assign_panels(&shared.assigned, &wanted_dims);
-        shared.assigned.clone_from(&next_assigned);
-        for (handle, target) in shared.dims.iter().zip(next_assigned) {
+        wanted.sort_unstable();
+        wanted.dedup();
+        self.assigned = overlay::assign_panels(&self.assigned, &wanted);
+        let watch = !self.desired.is_empty();
+        for (handle, &target) in self.dims.iter().zip(&self.assigned) {
             let panel = handle.clone();
-            let dim_connected = connected_ids.clone();
+            let connected = connected_ids.clone();
             handle.update_if(move |state, tx| {
-                match state.apply(target, &dim_connected, reduce_motion) {
+                if state.topology_poll.is_some() && state.watch_topology != watch {
+                    state.watch_topology = watch;
+                    if watch {
+                        tx.wake_after(DISPLAY_CHECK);
+                    }
+                }
+                match state.apply(target, &connected, reduce_motion) {
                     PanelAction::Noop => false,
-                    PanelAction::Show {
-                        display,
-                        retarget,
-                        instant,
-                    } => {
-                        if retarget {
-                            panel.set_display(DisplayTarget::Native(NativeDisplayId::MacOS(
-                                display,
-                            )));
-                        }
-                        if instant {
-                            tx.instant();
-                        }
+                    PanelAction::Show { display, .. } => {
+                        panel.set_display(overlay::native(display));
+                        tx.instant();
                         if reduce_motion {
                             panel.show();
                         } else {
@@ -406,9 +168,7 @@ impl FocusOverlayDriver {
                         instant,
                     } => {
                         if retarget {
-                            panel.set_display(DisplayTarget::Native(NativeDisplayId::MacOS(
-                                display,
-                            )));
+                            panel.set_display(overlay::native(display));
                         }
                         if instant {
                             tx.instant();
@@ -430,38 +190,17 @@ impl FocusOverlayDriver {
     }
 }
 
-fn topology_poll(state: &mut BorderState, _clock: f64, tx: &mut Tx) -> bool {
-    if !state.watch_topology {
-        return false;
-    }
-    if let Some(check) = state.topology_poll.clone() {
+fn topology_poll(state: &mut DimState, _clock: f64, tx: &mut Tx) -> bool {
+    if state.watch_topology
+        && let Some(check) = &state.topology_poll
+    {
         check();
-    }
-    if state.watch_topology {
         tx.wake_after(DISPLAY_CHECK);
     }
     false
 }
 
-fn border_view(state: &BorderState, cx: &mut Cx<BorderState>) -> El {
-    if state.reduce_motion {
-        cx.reduced_motion(true);
-    }
-    let ring = rune_theme_opencode::kit(cx.system_dark()).c.border_focus;
-    let content = state
-        .border
-        .as_ref()
-        .map(|border| border_el(border, ring, state.bottom_radii));
-    el().key("focus-border-overlay")
-        .w_full()
-        .h_full()
-        .a11y_hidden()
-        .children(content)
-}
-
 fn dim_view(_state: &DimState, _cx: &mut Cx<DimState>) -> El {
-    // Painted unconditionally so AppKit's `fade_in`/`fade_out` animates a static
-    // solid veil cleanly in WindowServer with zero flex collapse or GPU redraws.
     el().key("focus-dim-overlay")
         .w_full()
         .h_full()
@@ -472,193 +211,16 @@ fn dim_view(_state: &DimState, _cx: &mut Cx<DimState>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use spaceman::Rect;
-
-    fn sample(display_id: &str, screen: Rect, frame: Rect) -> UiFocusBorder {
-        UiFocusBorder {
-            display_id: display_id.into(),
-            screen,
-            frame,
-        }
-    }
-
-    #[test]
-    fn bottom_corners_follow_the_larger_gap_on_each_side() {
-        let screen = Rect {
-            x: -1000,
-            y: -200,
-            width: 1000,
-            height: 800,
-        };
-        let mut border = sample(
-            "left",
-            screen,
-            Rect {
-                x: -994,
-                y: 194,
-                width: 400,
-                height: 400,
-            },
-        );
-        // Six-point gaps to the left and bottom edges, far from the right.
-        assert_eq!(
-            border_corners(&border, [40.0, 48.0]),
-            [12.0, 12.0, 12.0, 37.0]
-        );
-        border.frame.width = 974;
-        assert_eq!(
-            border_corners(&border, [40.0, 48.0]),
-            [12.0, 12.0, 38.0, 37.0]
-        );
-        border.frame.y = 169;
-        assert_eq!(
-            border_corners(&border, [40.0, 48.0]),
-            [12.0, 12.0, 32.5, 24.5]
-        );
-        border.frame.y = 100;
-        assert_eq!(border_corners(&border, [40.0, 48.0]), [RADIUS; 4]);
-    }
-
-    #[test]
-    fn overhang_never_exceeds_display_radius_and_square_screens_keep_the_base() {
-        let screen = Rect {
-            x: 0,
-            y: 0,
-            width: 800,
-            height: 600,
-        };
-        let border = sample(
-            "main",
-            screen,
-            Rect {
-                x: -10,
-                y: 10,
-                width: 820,
-                height: 600,
-            },
-        );
-        assert_eq!(
-            border_corners(&border, [40.0, 0.0]),
-            [12.0, 12.0, 12.0, 40.0]
-        );
-        assert_eq!(border_corners(&border, [0.0; 2]), [RADIUS; 4]);
-    }
 
     #[test]
     fn assign_dim_panels_keeps_existing_slots_stable_and_clears_active_display() {
-        // Initially empty -> assigns displays 2 and 3 to slots 0 and 1.
         let first = overlay::assign_panels(&[None, None, None, None], &[2, 3]);
         assert_eq!(first, vec![Some(2), Some(3), None, None]);
-
-        // Focus moves from display 1 to display 2 -> display 3 stays in slot 1 without moving,
-        // and display 1 takes slot 0.
         let second = overlay::assign_panels(&first, &[1, 3]);
         assert_eq!(second, vec![Some(1), Some(3), None, None]);
-
-        // Clearing hides all panels.
         assert_eq!(
             overlay::assign_panels(&second, &[]),
             vec![None, None, None, None]
-        );
-    }
-
-    #[test]
-    fn border_state_glides_on_same_display_snaps_across_displays_and_preserves_frame_on_hide() {
-        let screen_a = Rect {
-            x: 0,
-            y: 0,
-            width: 2560,
-            height: 1440,
-        };
-        let screen_b = Rect {
-            x: 2560,
-            y: 0,
-            width: 2560,
-            height: 1440,
-        };
-        let left = sample(
-            "a",
-            screen_a,
-            Rect {
-                x: 0,
-                y: 30,
-                width: 1280,
-                height: 1410,
-            },
-        );
-        let right = sample(
-            "a",
-            screen_a,
-            Rect {
-                x: 1280,
-                y: 30,
-                width: 1280,
-                height: 1410,
-            },
-        );
-        let other = sample(
-            "b",
-            screen_b,
-            Rect {
-                x: 2560,
-                y: 30,
-                width: 2560,
-                height: 1410,
-            },
-        );
-
-        let both = [1, 2];
-        let mut state = BorderState::default();
-        assert_eq!(state.apply(None, &both, false, false), PanelAction::Noop);
-        assert_eq!(
-            state.apply(Some((left.clone(), 1)), &both, false, true),
-            PanelAction::Show {
-                display: 1,
-                retarget: true,
-                instant: true,
-            }
-        );
-        assert_eq!(
-            state.apply(Some((left, 1)), &both, false, true),
-            PanelAction::Noop
-        );
-        assert_eq!(
-            state.apply(Some((right, 1)), &both, false, true),
-            PanelAction::Update {
-                display: 1,
-                retarget: false,
-                instant: false,
-            }
-        );
-        assert_eq!(
-            state.apply(Some((other.clone(), 2)), &both, false, true),
-            PanelAction::Update {
-                display: 2,
-                retarget: true,
-                instant: true,
-            }
-        );
-        // Hiding while display stays connected preserves `state.border` for smooth fade_out.
-        assert_eq!(
-            state.apply(None, &both, false, false),
-            PanelAction::Hide { instant: false }
-        );
-        assert!(!state.visible);
-        assert_eq!(state.border, Some(other.clone()));
-        assert_eq!(state.apply(None, &both, false, false), PanelAction::Noop);
-
-        // Unplugging the panel's display hides immediately so macOS never fades a relocated panel.
-        assert_eq!(
-            state.apply(Some((other, 2)), &both, false, true),
-            PanelAction::Show {
-                display: 2,
-                retarget: true,
-                instant: true,
-            }
-        );
-        assert_eq!(
-            state.apply(None, &[1], false, false),
-            PanelAction::Hide { instant: true }
         );
     }
 
@@ -672,7 +234,7 @@ mod tests {
             PanelAction::Show {
                 display: 2,
                 retarget: true,
-                instant: true,
+                instant: true
             }
         );
         assert_eq!(state.apply(Some(2), &all, false), PanelAction::Noop);
@@ -681,25 +243,15 @@ mod tests {
             PanelAction::Update {
                 display: 3,
                 retarget: true,
-                instant: true,
+                instant: true
             }
         );
         assert_eq!(
             state.apply(None, &all, false),
             PanelAction::Hide { instant: false }
         );
-        assert!(!state.visible);
         assert_eq!(state.apply(None, &all, false), PanelAction::Noop);
-
-        // Unplugging display 3 hides instantaneously rather than fading over the surviving screen.
-        assert_eq!(
-            state.apply(Some(3), &all, false),
-            PanelAction::Show {
-                display: 3,
-                retarget: true,
-                instant: true,
-            }
-        );
+        state.apply(Some(3), &all, false);
         assert_eq!(
             state.apply(None, &[1, 2], false),
             PanelAction::Hide { instant: true }

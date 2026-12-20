@@ -1,0 +1,134 @@
+#import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
+
+typedef struct {
+    CGWindowID target;
+    int32_t x, y, width, height;
+    float light[4], dark[4];
+    float bottom[2];
+} SpacemanBorder;
+
+static const CGFloat stroke = 2;
+
+@interface SpacemanRingView : NSView
+@property NSColor *light;
+@property NSColor *dark;
+@property CGFloat bottomLeft;
+@property CGFloat bottomRight;
+@end
+
+@implementation SpacemanRingView
+- (BOOL)wantsUpdateLayer { return YES; }
+
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    self.needsDisplay = YES;
+}
+
+- (void)updateLayer {
+    NSAppearanceName appearance = [self.effectiveAppearance bestMatchFromAppearancesWithNames:
+        @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    NSColor *color = [appearance isEqualToString:NSAppearanceNameDarkAqua] ? self.dark : self.light;
+    // CALayer has one continuous radius per layer. On rounded displays clip
+    // three copies of the same outline to the top and two lower quadrants.
+    CALayer *root = self.layer;
+    if (self.bottomLeft <= 12 && self.bottomRight <= 12) {
+        root.sublayers = nil;
+        root.borderColor = color.CGColor;
+        root.borderWidth = stroke;
+        root.cornerCurve = kCACornerCurveContinuous;
+        root.cornerRadius = 12 + stroke;
+        return;
+    }
+    root.borderWidth = 0;
+    CGRect bounds = root.bounds;
+    CGRect bottom, sections[3];
+    CGRectDivide(bounds, &bottom, &sections[0], floor(CGRectGetHeight(bounds) / 2), CGRectMinYEdge);
+    CGRectDivide(bottom, &sections[1], &sections[2], floor(CGRectGetWidth(bounds) / 2), CGRectMinXEdge);
+    CGFloat radii[] = {12, self.bottomLeft, self.bottomRight};
+    for (NSUInteger i = 0; i < 3; i++) {
+        if (root.sublayers.count <= i) {
+            CALayer *clip = [CALayer layer];
+            clip.masksToBounds = YES;
+            [clip addSublayer:[CALayer layer]];
+            [root addSublayer:clip];
+        }
+        CALayer *clip = root.sublayers[i];
+        clip.frame = sections[i];
+        CALayer *outline = clip.sublayers.firstObject;
+        outline.frame = CGRectOffset(bounds, -sections[i].origin.x, -sections[i].origin.y);
+        outline.borderWidth = stroke;
+        outline.borderColor = color.CGColor;
+        outline.cornerRadius = radii[i] + stroke;
+        outline.cornerCurve = kCACornerCurveContinuous;
+    }
+}
+@end
+
+static NSPanel *makeRing(void) {
+    NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSZeroRect
+        styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+        backing:NSBackingStoreBuffered defer:NO];
+    panel.opaque = NO;
+    panel.backgroundColor = NSColor.clearColor;
+    panel.hasShadow = NO;
+    panel.ignoresMouseEvents = YES;
+    panel.hidesOnDeactivate = NO;
+    panel.excludedFromWindowsMenu = YES;
+    panel.animationBehavior = NSWindowAnimationBehaviorNone;
+    panel.collectionBehavior = NSWindowCollectionBehaviorTransient |
+        NSWindowCollectionBehaviorIgnoresCycle | NSWindowCollectionBehaviorMoveToActiveSpace;
+    SpacemanRingView *view = [[SpacemanRingView alloc] initWithFrame:NSZeroRect];
+    view.wantsLayer = YES;
+    view.layerContentsRedrawPolicy = NSViewLayerContentsRedrawOnSetNeedsDisplay;
+    panel.contentView = view;
+    [panel setAccessibilityElement:NO];
+    return panel;
+}
+
+static NSColor *ringColor(const float rgba[4]) {
+    return [NSColor colorWithSRGBRed:rgba[0] green:rgba[1] blue:rgba[2] alpha:rgba[3]];
+}
+
+void spaceman_set_focus_border(const SpacemanBorder *border) {
+    if (!NSThread.isMainThread) return;
+    static NSPanel *panel;
+    if (!border || !border->target || border->width <= 0 || border->height <= 0) {
+        [panel orderOut:nil];
+        return;
+    }
+
+    // A stale relative window number silently orders the ring at the back of
+    // the desktop. Check only the target, not the entire window stack.
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionIncludingWindow, border->target));
+    NSDictionary *target = windows.firstObject;
+    if (![target[(__bridge NSString *)kCGWindowIsOnscreen] boolValue]) {
+        [panel orderOut:nil];
+        return;
+    }
+
+    // AppKit uses the primary screen's bottom left, AX its top left. Expand
+    // outwards because the target window covers the entire interior of the ring.
+    CGFloat top = NSMaxY(NSScreen.screens.firstObject.frame);
+    NSRect frame = NSMakeRect(border->x, top - border->y - border->height,
+                              border->width, border->height);
+    if (!panel) panel = makeRing();
+    SpacemanRingView *view = (SpacemanRingView *)panel.contentView;
+    if (view.bottomLeft != border->bottom[0] || view.bottomRight != border->bottom[1]) {
+        view.bottomLeft = border->bottom[0];
+        view.bottomRight = border->bottom[1];
+        view.needsDisplay = YES;
+    }
+    if (!view.light) {
+        view.light = ringColor(border->light);
+        view.dark = ringColor(border->dark);
+        view.needsDisplay = YES;
+    }
+    NSRect outline = NSInsetRect(frame, -stroke, -stroke);
+    if (!NSEqualSizes(panel.frame.size, outline.size)) view.needsDisplay = YES;
+    [panel setFrame:outline display:YES];
+    // Click-through alone does not exclude a window from the screenshot picker.
+    // Never order front, even briefly when changing targets.
+    [panel orderWindow:NSWindowBelow relativeTo:border->target];
+}

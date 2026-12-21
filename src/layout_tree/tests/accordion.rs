@@ -226,14 +226,45 @@ fn moving_across_a_stack_takes_the_tile_out_beside_it() {
 }
 
 #[test]
-fn moving_along_a_stack_or_from_an_unstacked_tile_is_not_a_move_out() {
+fn moving_an_unstacked_tile_is_not_a_move_out() {
     let mut tree = column_beside_main();
     assert!(!tree.move_out_of_accordion(SlotId(2), Direction::Right));
     tree.toggle_accordion(SlotId(1));
-    assert!(!tree.move_out_of_accordion(SlotId(2), Direction::Down));
     assert!(!tree.move_out_of_accordion(SlotId(4), Direction::Left));
 }
 
+#[test]
+fn moving_along_a_stacked_row_takes_the_tile_out_too() {
+    // A whole row stacked: it shows no axis, so left and right leave it.
+    let mut tree = LayoutTree {
+        root: split(Axis::Horizontal, true, vec![leaf(7), leaf(2), leaf(1)]),
+    };
+    assert!(tree.move_out_of_accordion(SlotId(2), Direction::Right));
+    assert_eq!(order(&tree), [7, 1, 2]);
+    assert_eq!(frame(&tree, 7), LEFT_HALF);
+    assert_eq!(frame(&tree, 1), LEFT_HALF);
+    assert_eq!(
+        frame(&tree, 2),
+        Rect {
+            x: 600,
+            ..LEFT_HALF
+        }
+    );
+}
+
+#[test]
+fn moving_down_a_stacked_column_takes_the_tile_out_below_it() {
+    let mut tree = column_beside_main();
+    tree.toggle_accordion(SlotId(1));
+    assert!(tree.move_out_of_accordion(SlotId(2), Direction::Down));
+    let top = Rect {
+        height: 400,
+        ..LEFT_HALF
+    };
+    assert_eq!(frame(&tree, 1), top);
+    assert_eq!(frame(&tree, 3), top);
+    assert_eq!(frame(&tree, 2), Rect { y: 400, ..top });
+}
 #[test]
 fn the_last_tile_left_in_a_stack_stops_stacking() {
     let mut tree = LayoutTree {

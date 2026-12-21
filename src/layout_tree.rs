@@ -361,11 +361,11 @@ impl LayoutTree {
     }
 
     /// Take `slot` out of the accordion holding it directly, beside the stack
-    /// toward `direction`. Only a move across the stack leaves it: one along it
-    /// is a reorder within the stack. A stack left with one tile stops stacking.
+    /// toward `direction`. Any direction leaves: a stack shows no axis, so a
+    /// move along it would be an invisible reorder. A stack left with one tile
+    /// stops stacking.
     pub(crate) fn move_out_of_accordion(&mut self, slot: SlotId, direction: Direction) -> bool {
-        if let Some(moved) = detach_from_accordion(&mut self.root, slot, direction_axis(direction))
-        {
+        if let Some(moved) = detach_from_accordion(&mut self.root, slot) {
             let stack = std::mem::replace(&mut self.root, Node::Leaf(slot));
             self.root = split_pair(direction, moved, stack);
             return true;
@@ -738,10 +738,9 @@ fn parent_split_mut(node: &mut Node, slot: SlotId) -> Option<&mut Node> {
 }
 
 /// Remove leaf `slot` from `node` when `node` is the accordion holding it
-/// directly and stacks across `across`, collapsing a stack left with one child.
-fn detach_from_accordion(node: &mut Node, slot: SlotId, across: Axis) -> Option<Node> {
+/// directly, collapsing a stack left with one child.
+fn detach_from_accordion(node: &mut Node, slot: SlotId) -> Option<Node> {
     let Node::Split {
-        axis,
         accordion: true,
         children,
         ..
@@ -749,7 +748,7 @@ fn detach_from_accordion(node: &mut Node, slot: SlotId, across: Axis) -> Option<
     else {
         return None;
     };
-    if *axis == across || children.len() < 2 {
+    if children.len() < 2 {
         return None;
     }
     let index = children
@@ -773,7 +772,7 @@ fn move_out_of_accordion(node: &mut Node, slot: SlotId, direction: Direction) ->
     let Some(index) = children.iter().position(|child| child.node.contains(slot)) else {
         return false;
     };
-    let Some(moved) = detach_from_accordion(&mut children[index].node, slot, across) else {
+    let Some(moved) = detach_from_accordion(&mut children[index].node, slot) else {
         return move_out_of_accordion(&mut children[index].node, slot, direction);
     };
     if *axis == across {

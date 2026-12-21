@@ -174,8 +174,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         self.workspaces
             .deck(workspace)
             .require_split("reordering")?;
-        // Across a stack, a stacked tile leaves it rather than swapping with
-        // the neighbor beside the stack.
+        // A stacked tile leaves its stack on the side pressed rather than
+        // swapping with the neighbor beside the stack.
         if self
             .workspaces
             .engine_mut(workspace)

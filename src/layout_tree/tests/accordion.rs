@@ -208,3 +208,104 @@ fn minimum_heights_never_regroup_a_stack() {
     let fitted = tree.fitted(OUTPUT, &minimums);
     assert_eq!(fitted, None);
 }
+
+#[test]
+fn moving_across_a_stack_takes_the_tile_out_beside_it() {
+    for (direction, expected) in [
+        (Direction::Right, [1, 3, 2, 4]),
+        (Direction::Left, [2, 1, 3, 4]),
+    ] {
+        let mut tree = column_beside_main();
+        tree.toggle_accordion(SlotId(1));
+        assert!(tree.move_out_of_accordion(SlotId(2), direction));
+        assert_eq!(order(&tree), expected, "{direction:?}");
+        assert_eq!(frame(&tree, 1), frame(&tree, 3), "{direction:?}");
+        assert_ne!(frame(&tree, 2), frame(&tree, 1), "{direction:?}");
+        assert_eq!(frame(&tree, 2).height, OUTPUT.height, "{direction:?}");
+    }
+}
+
+#[test]
+fn moving_along_a_stack_or_from_an_unstacked_tile_is_not_a_move_out() {
+    let mut tree = column_beside_main();
+    assert!(!tree.move_out_of_accordion(SlotId(2), Direction::Right));
+    tree.toggle_accordion(SlotId(1));
+    assert!(!tree.move_out_of_accordion(SlotId(2), Direction::Down));
+    assert!(!tree.move_out_of_accordion(SlotId(4), Direction::Left));
+}
+
+#[test]
+fn the_last_tile_left_in_a_stack_stops_stacking() {
+    let mut tree = LayoutTree {
+        root: split(
+            Axis::Horizontal,
+            false,
+            vec![
+                Child {
+                    weight: 1,
+                    node: split(Axis::Vertical, true, vec![leaf(1), leaf(2)]),
+                },
+                leaf(3),
+            ],
+        ),
+    };
+    assert!(tree.move_out_of_accordion(SlotId(1), Direction::Right));
+    assert_eq!(order(&tree), [2, 1, 3]);
+    assert!(!serde_json::to_string(&tree).unwrap().contains("accordion"));
+}
+
+#[test]
+fn a_tile_leaves_a_stack_filling_the_workspace() {
+    let mut tree = LayoutTree {
+        root: split(Axis::Vertical, true, vec![leaf(1), leaf(2), leaf(3)]),
+    };
+    assert!(tree.move_out_of_accordion(SlotId(2), Direction::Right));
+    assert_eq!(frame(&tree, 1), LEFT_HALF);
+    assert_eq!(frame(&tree, 3), LEFT_HALF);
+    assert_eq!(
+        frame(&tree, 2),
+        Rect {
+            x: 600,
+            ..LEFT_HALF
+        }
+    );
+}
+
+#[test]
+fn a_tile_leaves_a_stack_into_a_new_split_across_its_parent() {
+    // A stacked top row over tile 3: leaving to the right splits the top half.
+    let mut tree = LayoutTree {
+        root: split(
+            Axis::Vertical,
+            false,
+            vec![
+                Child {
+                    weight: 1,
+                    node: split(Axis::Vertical, true, vec![leaf(1), leaf(2)]),
+                },
+                leaf(3),
+            ],
+        ),
+    };
+    assert!(tree.move_out_of_accordion(SlotId(1), Direction::Right));
+    let top_half = Rect {
+        height: 400,
+        ..OUTPUT
+    };
+    assert_eq!(
+        frame(&tree, 2),
+        Rect {
+            width: 600,
+            ..top_half
+        }
+    );
+    assert_eq!(
+        frame(&tree, 1),
+        Rect {
+            x: 600,
+            width: 600,
+            ..top_half
+        }
+    );
+    assert_eq!(frame(&tree, 3).y, 400);
+}

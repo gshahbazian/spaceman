@@ -174,6 +174,15 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         self.workspaces
             .deck(workspace)
             .require_split("reordering")?;
+        // Across a stack, a stacked tile leaves it rather than swapping with
+        // the neighbor beside the stack.
+        if self
+            .workspaces
+            .engine_mut(workspace)
+            .move_out_of_accordion(&window, direction)
+        {
+            return self.relayout_persist(workspace, &outputs, cancelled);
+        }
         let windows = self.workspaces.engine(workspace).bound_windows();
         let axis = self.workspaces.engine(workspace).root_axis();
         let perpendicular = matches!(

@@ -18,9 +18,27 @@ impl Engine {
         self.commit_layout();
     }
 
-    /// Stacks or unstacks the split holding `window`'s tile.
+    /// Stacks or unstacks the split holding `window`'s tile in the layout on
+    /// display, saving it: a column a minimum-size fit grouped becomes a real
+    /// split, so the tile stacks with the neighbors it is seen beside.
     pub(crate) fn toggle_accordion(&mut self, window: &PhysicalWindowId) -> bool {
-        self.edit_requested(window, LayoutTree::toggle_accordion)
+        let Some(slot) = self.slot_for_window(window) else {
+            return false;
+        };
+        self.edit_shown(slot, LayoutTree::toggle_accordion)
+    }
+
+    /// Takes `window` out of the accordion it is stacked in, toward
+    /// `direction` across the stack. False when it is not stacked or
+    /// `direction` runs along the stack.
+    pub(crate) fn move_out_of_accordion(
+        &mut self,
+        window: &PhysicalWindowId,
+        direction: crate::Direction,
+    ) -> bool {
+        self.edit_requested(window, |layout, slot| {
+            layout.move_out_of_accordion(slot, direction)
+        })
     }
 
     pub(crate) fn swap_windows(

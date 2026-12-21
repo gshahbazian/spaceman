@@ -360,6 +360,19 @@ impl LayoutTree {
         }
     }
 
+    /// Take `slot` out of the accordion holding it directly, beside the stack
+    /// toward `direction`. Only a move across the stack leaves it: one along it
+    /// is a reorder within the stack. A stack left with one tile stops stacking.
+    pub(crate) fn move_out_of_accordion(&mut self, slot: SlotId, direction: Direction) -> bool {
+        if let Some(moved) = detach_from_accordion(&mut self.root, slot, direction_axis(direction))
+        {
+            let stack = std::mem::replace(&mut self.root, Node::Leaf(slot));
+            self.root = split_pair(direction, moved, stack);
+            return true;
+        }
+        move_out_of_accordion(&mut self.root, slot, direction)
+    }
+
     fn take_slot(&self, slot: SlotId) -> Option<(Node, Node)> {
         match extract(self.root.clone(), slot) {
             (Some(remaining), Some(moved)) => Some((remaining, moved)),
@@ -722,6 +735,62 @@ fn parent_split_mut(node: &mut Node, slot: SlotId) -> Option<&mut Node> {
     children
         .iter_mut()
         .find_map(|child| parent_split_mut(&mut child.node, slot))
+}
+
+/// Remove leaf `slot` from `node` when `node` is the accordion holding it
+/// directly and stacks across `across`, collapsing a stack left with one child.
+fn detach_from_accordion(node: &mut Node, slot: SlotId, across: Axis) -> Option<Node> {
+    let Node::Split {
+        axis,
+        accordion: true,
+        children,
+        ..
+    } = node
+    else {
+        return None;
+    };
+    if *axis == across || children.len() < 2 {
+        return None;
+    }
+    let index = children
+        .iter()
+        .position(|child| child.node == Node::Leaf(slot))?;
+    let moved = children.remove(index).node;
+    if children.len() == 1 {
+        *node = children.remove(0).node;
+    }
+    Some(moved)
+}
+
+/// Find the accordion holding `slot` below `node` and put `slot` beside it:
+/// as a sibling when the enclosing split runs along `direction`, otherwise in
+/// a new split with the stack.
+fn move_out_of_accordion(node: &mut Node, slot: SlotId, direction: Direction) -> bool {
+    let across = direction_axis(direction);
+    let Node::Split { axis, children, .. } = node else {
+        return false;
+    };
+    let Some(index) = children.iter().position(|child| child.node.contains(slot)) else {
+        return false;
+    };
+    let Some(moved) = detach_from_accordion(&mut children[index].node, slot, across) else {
+        return move_out_of_accordion(&mut children[index].node, slot, direction);
+    };
+    if *axis == across {
+        let before = matches!(direction, Direction::Left | Direction::Up);
+        let weight = average_weight(children);
+        children.insert(
+            index + usize::from(!before),
+            Child {
+                weight,
+                node: moved,
+            },
+        );
+    } else {
+        let stack = std::mem::replace(&mut children[index].node, Node::Leaf(slot));
+        children[index].node = split_pair(direction, moved, stack);
+    }
+    true
 }
 
 /// Insert `slot` right after `anchor` when `anchor` sits directly in an accordion.

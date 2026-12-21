@@ -75,7 +75,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let mut placements = self.workspaces.engine(workspace).placements(&settings);
         self.workspaces
             .deck(workspace)
-            .place(&mut placements, settings.single());
+            .place(&mut placements, settings.usable());
         let tile_frame = placements
             .into_iter()
             .find(|placement| placement.window.as_ref() == Some(window))

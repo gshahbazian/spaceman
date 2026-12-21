@@ -228,7 +228,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                         slots: vec![UiGhostSlot {
                             key: crate::runtime::ghost::ghost_slot_key(slot_id),
                             bundle_id: first.bundle_id.clone(),
-                            frame: settings.single(),
+                            frame: settings.usable(),
                             single: true,
                         }],
                     });

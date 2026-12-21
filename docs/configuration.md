@@ -213,8 +213,8 @@ top = 0
 ```
 
 `single_window_max_width` and `single_window_max_height` (`0` for off, or `320`–`16384` pt) center a
-lone tiled window or any Fullscreen Layout stack inside the padded work area on wide displays. Each
-axis cap works independently (`Settings › Layout › Wide displays`).
+lone tiled window inside the padded work area. Each axis cap works independently
+(`Settings › Layout › Wide displays`). Fullscreen Layout ignores both caps and keeps the edge padding.
 
 Settings › Layout edits gaps with one `Window gaps` slider, or per-channel under `Customize
 separately` (`Between windows`, `Screen edges`, and each edge). Via CLI (`spaceman config

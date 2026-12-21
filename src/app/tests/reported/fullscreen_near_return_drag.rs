@@ -107,11 +107,11 @@ fn release_offset_by(held: i32) -> (crate::Rect, crate::Rect, crate::Rect) {
 }
 
 #[test]
-fn fullscreen_near_return_drag_restores_the_exact_cap() {
+fn fullscreen_near_return_drag_restores_the_exact_work_area() {
     for held in [2, 9] {
         let (start, a, b) = release_offset_by(held);
         println!("held={held}: start={start:?} a={a:?} b={b:?}");
-        assert_eq!(start, rect(2730, -124, 1100, 1700), "held={held}");
+        assert_eq!(start, rect(2560, -539, 1440, 2530), "held={held}");
         assert_eq!(a, start, "held={held}");
         assert_eq!(b, start, "held={held}");
     }

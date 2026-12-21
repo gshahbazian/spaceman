@@ -108,7 +108,7 @@ impl Settings {
         self.spacing.canvas(self.usable())
     }
 
-    /// A lone tile's window frame: Fullscreen Layout's frame, and a single tiled window's.
+    /// A lone tile's capped frame in split layout.
     #[must_use]
     pub fn single(&self) -> Rect {
         self.spacing.single(self.usable())

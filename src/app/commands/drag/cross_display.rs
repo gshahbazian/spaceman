@@ -119,7 +119,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let outline = UiDragOutline {
                 display_id: target_resolved.display_id,
                 screen: target_resolved.screen,
-                frame: target_settings.single(),
+                frame: target_settings.usable(),
             };
             return (failed, None, Some(outline));
         }

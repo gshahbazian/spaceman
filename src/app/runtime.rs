@@ -652,7 +652,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 .placements(&settings);
             self.workspaces
                 .deck(resolved.workspace)
-                .place(&mut placements, settings.single());
+                .place(&mut placements, settings.usable());
             let display = Some(settings.usable());
             tiles.extend(placements.into_iter().filter_map(|placement| {
                 placement.window.map(|window| NavigationTile {

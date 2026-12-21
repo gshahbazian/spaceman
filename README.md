@@ -82,7 +82,7 @@ Accessibility permission and global shortcuts are available, automatic tiling st
 | `` ⌥` `` / `` ⌥⇧` `` | Focus the next or previous window on the workspace (tiles, then floats) |
 | Unbound | Bind `focus recent --global` to toggle the last two windows across workspaces without replacing ⌘Tab |
 | `⌥/` · `⌥-` `⌥=` | Flip the root split axis · shrink or grow the focused tile by 50 pt |
-| `⌥⇧F` · `⌥⇧Space` | Toggle workspace Fullscreen Layout · float or retile the focused window |
+| `⌥⇧F` · `⌥⇧Space` | Toggle workspace Fullscreen Layout (ignores single-window size caps) · float or retile the focused window |
 | 3-finger swipe left/right | Step to the next or previous occupied workspace on the display under the pointer |
 
 Every shortcut can be rebound in Settings › Shortcuts (`⌘,`) or `[shortcuts]` in `config.toml`, and

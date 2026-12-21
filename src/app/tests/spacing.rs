@@ -48,8 +48,45 @@ fn layout_applies_gaps_padding_and_the_single_window_width() {
         .workspaces
         .set_deck(WorkspaceId::ONE, crate::workspace::DeckMode::Monocle);
     runtime.layout_workspace(WorkspaceId::ONE, output, &cancelled);
-    assert_eq!(runtime.backend.frames[&left], lone);
-    assert_eq!(runtime.backend.frames[&right], lone);
+    let usable = runtime.layout_settings(output).usable();
+    assert_eq!(runtime.backend.frames[&left], usable);
+    assert_eq!(runtime.backend.frames[&right], usable);
+}
+
+#[test]
+fn fullscreen_toggle_bypasses_both_caps_and_restores_the_lone_tile() {
+    let tile = window(10);
+    let mut backend = FakeBackend {
+        focused: Some(tile.clone()),
+        ..FakeBackend::default()
+    };
+    backend.frames.insert(tile.clone(), frame(0));
+    let config = Config::parse(
+        r#"
+version = 1
+[settings]
+single_window_max_width = 640
+single_window_max_height = 500
+[settings.gaps]
+outer = 20
+"#,
+    )
+    .unwrap();
+    let mut runtime = runtime_with_config(backend, config);
+    let cancelled = AtomicBool::new(false);
+    bind(&mut runtime, WorkspaceId::ONE, &tile);
+    runtime.layout_workspace(WorkspaceId::ONE, outputs().main().frame, &cancelled);
+    let lone = rect(180, 150, 640, 500);
+    assert_eq!(runtime.backend.frames[&tile], lone);
+
+    runtime
+        .toggle_fullscreen_layout(outputs(), &cancelled)
+        .unwrap();
+    assert_eq!(runtime.backend.frames[&tile], rect(20, 20, 960, 760));
+    runtime
+        .toggle_fullscreen_layout(outputs(), &cancelled)
+        .unwrap();
+    assert_eq!(runtime.backend.frames[&tile], lone);
 }
 
 #[test]

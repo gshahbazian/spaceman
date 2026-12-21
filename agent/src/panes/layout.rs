@@ -219,7 +219,7 @@ pub fn pane(ui: &Ui, p: Paint) -> El {
                     p,
                     "wide",
                     "Wide displays",
-                    controls::caption(p, "Lone window and Fullscreen Layout"),
+                    controls::caption(p, "Lone tiled window only"),
                     wide,
                 ),
             ],

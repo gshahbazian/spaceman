@@ -31,7 +31,7 @@ impl DeckMode {
     }
 
     /// Project the split tree's placements onto the display: each tile's frame
-    /// in this mode, given the single-tile frame `whole`.
+    /// in this mode, given the padded work area `whole`.
     pub(crate) fn place(self, placements: &mut [crate::Placement], whole: crate::Rect) {
         match self {
             Self::Split => {}

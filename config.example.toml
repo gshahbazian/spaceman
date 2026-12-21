@@ -48,7 +48,7 @@ per_display_workspaces = false
 # (default: false). Explicit rules and remembered relaunch placements take precedence; press
 # Option+Shift+Space to tile any floating window into the chosen layout.
 float_new_windows = false
-# Center a window that is alone on its display (or in Fullscreen Layout) at this width;
+# Center a lone tiled window at this width. Fullscreen Layout ignores both size caps.
 # 0 (the default) lets it fill the display. 320 through 16384 points.
 single_window_max_width = 0
 # The same for its height; with both, the window is centered on both axes.

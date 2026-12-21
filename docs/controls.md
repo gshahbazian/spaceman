@@ -68,8 +68,8 @@ source workspace's windows into it, joining any windows already there (a one-way
 named workspaces `A`–`Z` keep the regular move.
 
 **Fullscreen Layout** (`Option+Shift+F`, indicated by a filled menu-bar glyph) gives every tiled
-window the full padded display area (centered within `single_window_max_width` and
-`single_window_max_height` when set) and raises the focused tile. `Option+H/K` and `Option+L/J` step
+window the full padded display area and raises the focused tile. It ignores both single-window size
+caps until you toggle it off. `Option+H/K` and `Option+L/J` step
 backward and forward through the stack without wrapping, continuing onto adjacent displays past
 either end; Option-backtick wraps through tiles and floats, and Command-backtick cycles same-app
 windows as usual. Leaving the workspace parks stacked windows back-to-front so covered tiles never

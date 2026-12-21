@@ -41,7 +41,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         if deck == DeckMode::Split {
             return;
         }
-        deck.place(placements, settings.single());
+        deck.place(placements, settings.usable());
         let engine = self.workspaces.engine_mut(workspace);
         for placement in placements.iter() {
             engine.record_placement_target(placement.slot, placement.frame);

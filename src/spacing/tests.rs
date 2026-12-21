@@ -194,7 +194,7 @@ fn equal_weights_give_equal_windows_with_gaps() {
 }
 
 #[test]
-fn fullscreen_layout_uses_the_padded_and_capped_single_frame() {
+fn lone_tile_uses_the_padded_and_capped_frame() {
     let settings = Settings::for_output(OUTPUT).spaced(Spacing {
         single_window_max_width: 720,
         ..spacing(16, [10, 10, 10, 10])

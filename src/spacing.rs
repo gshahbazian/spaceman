@@ -35,8 +35,7 @@ pub struct Spacing {
     pub bottom: i32,
     pub left: i32,
     pub right: i32,
-    /// A lone tile (one tiled window, or Fullscreen Layout) is centered at this width when the
-    /// usable rect is wider; `0` is off.
+    /// A lone tile is centered at this width when the usable rect is wider; `0` is off.
     pub single_window_max_width: i32,
     /// A lone tile is centered at this height when the usable rect is taller; `0` is off.
     pub single_window_max_height: i32,

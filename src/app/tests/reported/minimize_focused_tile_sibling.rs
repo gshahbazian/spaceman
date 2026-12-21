@@ -198,13 +198,28 @@ fn minimizing_the_lone_tile_still_stays_on_its_workspace() {
 /// same way; the window server no longer listing it proves the close.
 #[test]
 fn closing_focused_tile_does_not_switch_to_parked_siblings_workspace() {
+    close_with_neighbor(1, false);
+}
+
+#[test]
+fn closing_focused_tile_refocuses_neighbor_instead_of_other_parked_app() {
+    close_with_neighbor(3, false);
+}
+
+#[test]
+fn closing_window_still_animating_when_parked_sibling_takes_focus() {
+    close_with_neighbor(1, true);
+}
+
+fn close_with_neighbor(pid: i32, animating: bool) {
     let a1 = app_win(1, 10);
-    let a2 = app_win(1, 11);
+    let a2 = app_win(pid, 11);
     let b1 = app_win(2, 20);
     let ws1 = WorkspaceId::ONE;
     let ws2 = WorkspaceId::new(2).unwrap();
 
     let backend = FakeBackend {
+        tracks_all_window_ids: true,
         frames: [
             (a1.clone(), frame(50)),
             (b1.clone(), frame(500)),
@@ -232,7 +247,7 @@ fn closing_focused_tile_does_not_switch_to_parked_siblings_workspace() {
     rt.cycle(outputs(), &cancelled).unwrap();
     assert!(rt.is_visible(ws1, &outputs()));
 
-    // User closes A1 (⌘W); macOS shifts app focus to parked sibling A2.
+    // User closes A1 (⌘W); macOS shifts focus to the parked window.
     let b1_frame = rt.backend.frames[&b1];
     rt.backend.frames.remove(&a1);
     rt.backend.server_frames.remove(&a1);
@@ -249,6 +264,15 @@ fn closing_focused_tile_does_not_switch_to_parked_siblings_workspace() {
         )],
     });
 
+    if animating {
+        rt.backend.server_frames.insert(a1.clone(), frame(50));
+        let status = rt.cycle(outputs(), &cancelled).unwrap();
+        assert!(status.close_recheck.is_some());
+        assert!(rt.is_visible(ws1, &outputs()));
+        assert!(rt.parked.contains_key(&a2));
+        rt.backend.advance(Duration::from_millis(200));
+        rt.backend.server_frames.remove(&a1);
+    }
     rt.cycle(outputs(), &cancelled).unwrap();
 
     assert!(rt.is_visible(ws1, &outputs()));
@@ -267,4 +291,109 @@ fn closing_focused_tile_does_not_switch_to_parked_siblings_workspace() {
     rt.backend.frontmost = Some(a2.app.clone());
     rt.cycle(outputs(), &cancelled).unwrap();
     assert!(rt.is_visible(ws2, &outputs()));
+}
+
+#[test]
+fn closing_a_window_can_hand_focus_to_a_different_parked_app() {
+    #[derive(Debug, Clone, Copy)]
+    enum Handoff {
+        Immediate,
+        AfterIdle,
+        NoSnapshot,
+        FocusGap,
+        KeyAfterClose,
+        ClickAfterClose,
+        Expired,
+    }
+    use Handoff::*;
+    for case in [
+        Immediate,
+        AfterIdle,
+        NoSnapshot,
+        FocusGap,
+        KeyAfterClose,
+        ClickAfterClose,
+        Expired,
+    ] {
+        let stay = matches!(case, Immediate | AfterIdle | FocusGap);
+        let closed = app_win(1, 10);
+        let parked = app_win(2, 20);
+        let backend = FakeBackend {
+            tracks_all_window_ids: true,
+            frames: [
+                (closed.clone(), frame(50)),
+                (parked.clone(), main_parked_frame(frame(50))),
+            ]
+            .into(),
+            focused: Some(closed.clone()),
+            frontmost: Some(closed.app.clone()),
+            observation: Some(crate::NativeObservation {
+                cycle: 0,
+                mouse_down: false,
+                applications: vec![app_obs(
+                    "com.example.AppA",
+                    Some(&closed),
+                    &[(&closed, frame(50))],
+                    &closed.app,
+                )],
+            }),
+            ..FakeBackend::default()
+        };
+        let mut rt = runtime_with_parked(backend, [(parked.clone(), frame(50))]);
+        bind(&mut rt, WorkspaceId::ONE, &closed);
+        bind(&mut rt, WorkspaceId::TWO, &parked);
+        let cancelled = AtomicBool::new(false);
+        rt.cycle(outputs(), &cancelled).unwrap();
+        rt.backend.frames.remove(&closed);
+        rt.backend.server_frames.remove(&closed);
+        rt.backend
+            .observation
+            .as_mut()
+            .unwrap()
+            .applications
+            .clear();
+        rt.backend.server_snapshot_unavailable = matches!(case, NoSnapshot);
+        if matches!(case, FocusGap | KeyAfterClose | ClickAfterClose | Expired) {
+            rt.backend.focused = None;
+            rt.backend.frontmost = None;
+            rt.cycle(outputs(), &cancelled).unwrap();
+        }
+        rt.backend.advance(Duration::from_millis(match case {
+            AfterIdle => 5000,
+            Expired => 1100,
+            _ => 100,
+        }));
+        rt.backend.recent_input = Some(macos::RecentInput {
+            key_down: if matches!(case, KeyAfterClose) {
+                0.02
+            } else {
+                1.5
+            },
+            mouse_down: if matches!(case, ClickAfterClose) {
+                0.02
+            } else {
+                3.0
+            },
+            modifiers_changed: 2.0,
+            command_held: false,
+        });
+        rt.backend.focused = Some(parked.clone());
+        rt.backend.frontmost = Some(parked.app.clone());
+        for _ in 0..2 {
+            rt.cycle(outputs(), &cancelled).unwrap();
+            assert_eq!(
+                rt.is_visible(WorkspaceId::ONE, &outputs()),
+                stay,
+                "{case:?}"
+            );
+            assert_eq!(rt.parked.contains_key(&parked), stay);
+        }
+        if stay {
+            assert_eq!(rt.backend.desktop_focus_requests, [parked]);
+            rt.switch(WorkspaceId::TWO, outputs(), &cancelled).unwrap();
+            assert!(rt.is_visible(WorkspaceId::TWO, &outputs()));
+        } else {
+            assert!(rt.backend.desktop_focus_requests.is_empty());
+        }
+    }
 }

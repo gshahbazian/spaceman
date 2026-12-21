@@ -123,6 +123,11 @@ pub(super) struct FocusTracker {
     /// Whether `shown_focus` is currently live (false while retained across a
     /// `focused = None` cycle for the set-aside sibling-focus guard).
     shown_focus_live: bool,
+    /// First server snapshot missing the managed window that held focus.
+    /// A new focus replaces this evidence, including explicit requests.
+    shown_gone_at: Option<Instant>,
+    /// Bound the wait for WindowServer to finish a possible close animation.
+    sibling_close_deadline: Option<Instant>,
     /// Of `shown_focus` and a guarded departure, those an observation has
     /// listed as windows. A transient popup (an `AXUnknown` menu such as
     /// Chrome's profile menu) is never listed, so its closing is the user
@@ -601,6 +606,8 @@ impl FocusTracker {
 
     pub(super) fn note_shown_focus(&mut self, window: PhysicalWindowId, workspace: WorkspaceId) {
         self.shown_focus = Some((window, workspace));
+        self.shown_gone_at = None;
+        self.sibling_close_deadline = None;
         self.shown_focus_live = true;
     }
 
@@ -633,6 +640,8 @@ impl FocusTracker {
 
     pub(super) fn forget_shown_focus(&mut self) {
         self.shown_focus = None;
+        self.shown_gone_at = None;
+        self.sibling_close_deadline = None;
         self.shown_focus_live = false;
     }
 

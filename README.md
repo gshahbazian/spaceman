@@ -97,6 +97,9 @@ Dwindle or Columns order, small utilities such as Calculator and Stickies float 
 a non-activating Workspace HUD capsule shows workspace switches on each display (`Icons` or
 `Layouts`, bottom or top edge).
 
+When you close the focused window, Spaceman tries to keep you on the same workspace and focus a
+remaining window there. See [focus after closing a window](docs/controls.md#focus-after-closing-a-window).
+
 Spaceman reloads `~/Library/Application Support/Spaceman/config.toml` live when edited in Settings,
 an editor, or the CLI (full annotated template in [config.example.toml](config.example.toml)):
 

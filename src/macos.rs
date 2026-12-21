@@ -316,6 +316,52 @@ pub fn frontmost_focus_is_desktop() -> bool {
         .is_ok_and(|focused| ax::is_desktop_element(&focused))
 }
 
+/// Give an empty workspace a keyboard destination without launching Finder
+/// or raising an existing Finder window. A failed read leaves focus alone.
+pub(crate) fn focus_empty_desktop(expected: &PhysicalWindowId) {
+    autoreleasepool(|_| {
+        let Some(finder) = NSRunningApplication::runningApplicationsWithBundleIdentifier(
+            ns_string!("com.apple.finder"),
+        )
+        .firstObject() else {
+            return;
+        };
+        let pid = finder.processIdentifier();
+        if pid == expected.app.pid || finder.isHidden() {
+            return;
+        }
+        let app = application_element(pid);
+        // Finder lists the desktop itself as an AXScrollArea, sometimes
+        // without an AXDesktop subrole. Reject unknown entries and every
+        // AXWindow, including minimized or parked Finder windows.
+        let Ok(entries) = attribute::<CFArray>(&app, "AXWindows") else {
+            return;
+        };
+        let desktops = ax::cf_array_items::<AXUIElement>(&entries)
+            .filter(|element| {
+                attribute::<objc2_core_foundation::CFString>(element, "AXRole").is_ok_and(|role| {
+                    matches!(role.to_string().as_str(), "AXScrollArea" | "AXDesktop")
+                })
+            })
+            .count();
+        // Finder also owns ordered-out helper surfaces even with no open
+        // windows. Check for visible windows independently of AX.
+        if usize::try_from(entries.count()) == Ok(desktops)
+            && window_server_windows(CGWindowListOption::OptionOnScreenOnly).is_some_and(
+                |windows| {
+                    !windows
+                        .iter()
+                        .any(|window| window.pid == pid && window.layer == 0)
+                },
+            )
+            && focused_window().as_ref() == Some(expected)
+        {
+            let _ =
+                finder.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());
+        }
+    });
+}
+
 #[must_use]
 pub fn frontmost_application() -> Option<AppInstanceId> {
     autoreleasepool(|_| {

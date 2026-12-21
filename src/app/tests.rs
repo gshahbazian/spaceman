@@ -218,6 +218,7 @@ struct FakeBackend {
     mission_control_active: bool,
     /// When Mission Control, App Exposé, or Show Desktop was last seen on screen.
     mission_control_at: Option<Instant>,
+    desktop_focus_requests: Vec<crate::PhysicalWindowId>,
     /// How long ago the user last typed or clicked; `None` (unknown) reads as
     /// possible input, so a late sibling handoff is followed.
     recent_input: Option<macos::RecentInput>,
@@ -638,6 +639,10 @@ impl WorkspaceBackend for FakeBackend {
     fn raise_window(&mut self, window: &crate::PhysicalWindowId) -> bool {
         self.calls.push(BackendCall::Raise(window.clone()));
         true
+    }
+
+    fn focus_empty_desktop(&mut self, expected: &crate::PhysicalWindowId) {
+        self.desktop_focus_requests.push(expected.clone());
     }
 
     fn focus_window(&mut self, window: &crate::PhysicalWindowId) -> bool {

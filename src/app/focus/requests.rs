@@ -155,6 +155,88 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         input.key_down.min(input.mouse_down) < elapsed
     }
 
+    /// Start the handoff interval when the close is observed, even if
+    /// macOS hasn't reported a new frontmost app yet. An idle window may
+    /// have been focused for seconds before the close woke the worker.
+    pub(in crate::app) fn note_focus_close(&mut self, frames: Option<&HashMap<u32, crate::Rect>>) {
+        if self.backend.tracks_all_window_ids()
+            && let Some((shown, workspace)) = self.focus.live_shown_focus()
+            && frames.is_some_and(|frames| !frames.contains_key(&shown.window_id))
+            && self.focus.was_listed(shown)
+            && self.workspaces.workspace_of_any(shown) == Some(*workspace)
+            && !self.parked.contains_key(shown)
+        {
+            self.focus.shown_gone_at.get_or_insert(self.backend.now());
+        }
+    }
+
+    /// A click or key after a confirmed close is a new choice. Input before
+    /// that sample may be the close itself (a click or ⌘W).
+    fn recent_close(&mut self) -> Option<(crate::PhysicalWindowId, WorkspaceId)> {
+        let gone = self.focus.shown_gone_at?;
+        let now = self.backend.now();
+        if now.saturating_duration_since(gone) >= Duration::from_secs(1)
+            || (now > gone && self.input_since_or(now, gone, true))
+        {
+            return None;
+        }
+        self.focus.shown_focus().cloned()
+    }
+
+    /// Closing the last window of an app can activate another app. Only
+    /// override passive focus follow for an already parked destination.
+    fn cross_app_close(
+        &mut self,
+        focused: Option<&crate::PhysicalWindowId>,
+        frontmost: Option<&AppInstanceId>,
+        frames: Option<&HashMap<u32, crate::Rect>>,
+    ) -> Option<(crate::PhysicalWindowId, WorkspaceId)> {
+        let app = frontmost?;
+        let frames = frames?;
+        let (previous, workspace) = self.recent_close()?;
+        if *app == previous.app || frames.contains_key(&previous.window_id) {
+            return None;
+        }
+        let parked = |window: &crate::PhysicalWindowId| {
+            window.app == *app
+                && frames.contains_key(&window.window_id)
+                && self.parked.contains_key(window)
+        };
+        let target_parked = match focused {
+            Some(target) => parked(target),
+            None => self.parked.keys().any(parked),
+        };
+        target_parked.then_some((previous, workspace))
+    }
+
+    /// AppKit may focus a parked sibling before the old window finishes
+    /// animating out. AX losing the old window is enough to defer the
+    /// switch, but only WindowServer disappearance confirms the close.
+    pub(in crate::app) fn sibling_close_recheck(
+        &mut self,
+        target: Option<&crate::PhysicalWindowId>,
+        frames: Option<&HashMap<u32, crate::Rect>>,
+    ) -> Option<Instant> {
+        let target = target?;
+        let (old, _) = self.focus.live_shown_focus()?;
+        if target.app != old.app
+            || target == old
+            || !self.parked.contains_key(target)
+            || self.parked.contains_key(old)
+            || !self.focus.was_listed(old)
+            || !frames?.contains_key(&old.window_id)
+            || self.backend.frame(old) != Err(macos::WindowAccessError::Gone)
+        {
+            return None;
+        }
+        let now = self.backend.now();
+        let deadline = *self
+            .focus
+            .sibling_close_deadline
+            .get_or_insert(now + Duration::from_millis(400));
+        (now < deadline).then(|| deadline.min(now + Duration::from_millis(80)))
+    }
+
     /// #746: minimizing (`⌘M`) or hiding (`⌘H`) the previously focused window
     /// on a visible workspace can make macOS hand focus to a parked sibling of
     /// the same app on a hidden workspace; so can closing it (#876), which the
@@ -171,8 +253,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: &macos::DisplayOutputs,
         server_snapshot: Option<&HashMap<u32, crate::Rect>>,
     ) -> bool {
-        let Some((previous, previous_workspace)) =
-            self.previous_shown_focus(frontmost, visible, outputs)
+        let Some((previous, previous_workspace)) = self
+            .previous_shown_focus(frontmost, visible, outputs)
+            .filter(|(window, _)| frontmost == Some(&window.app))
+            .or_else(|| self.cross_app_close(focused, frontmost, server_snapshot))
         else {
             return false;
         };
@@ -180,7 +264,6 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             || !visible
                 .iter()
                 .any(|resolved| resolved.workspace == previous_workspace)
-            || frontmost != Some(&previous.app)
             || focused == Some(&previous)
             || self.parked.contains_key(&previous)
         {
@@ -249,6 +332,12 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     *candidate != previous && !self.backend.confirms_set_aside(candidate)
                 })
             });
+        if fallback.is_none()
+            && closed
+            && let Some(parked) = focused.filter(|w| self.parked.contains_key(w))
+        {
+            self.backend.focus_empty_desktop(parked);
+        }
         if let Some(target) = fallback
             && self.request_focus(&target, [focused.cloned()])
         {
@@ -355,8 +444,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// Records an accepted focus on a shown workspace: the workspace focus
     /// resolved to when it shows, or for a window no workspace owns (a pinned
     /// or ignored one) the shown workspace on the display it sits on. With no
-    /// focused window, the record lasts only while its app stays frontmost
-    /// (macOS handing focus on), so a later activation is followed as before.
+    /// focused window, retain the record while its app stays frontmost or
+    /// a confirmed close may still be handing focus to another app.
     pub(in crate::app) fn note_shown_focus(
         &mut self,
         window: Option<&crate::PhysicalWindowId>,
@@ -369,10 +458,11 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             if self.focus.in_flight(self.backend.now()).is_some() {
                 return;
             }
-            if self
-                .focus
-                .shown_focus()
-                .is_some_and(|(shown, _)| frontmost != Some(&shown.app))
+            if self.recent_close().is_none()
+                && self
+                    .focus
+                    .shown_focus()
+                    .is_some_and(|(shown, _)| frontmost != Some(&shown.app))
             {
                 self.focus.forget_shown_focus();
             } else {

@@ -89,6 +89,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         // One window-server snapshot serves every authoritative-frame check in
         // this cycle; per-window queries would each copy the full window list.
         let server_snapshot = self.backend.window_server_frames();
+        self.note_focus_close(server_snapshot.as_ref());
         // A guard lasts until Accessibility reports a different focus, and a
         // report a focus request in flight explains is no focus change at all:
         // it must neither switch a display nor rewrite history (#399).
@@ -119,16 +120,23 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             && !visible
                 .iter()
                 .any(|resolved| resolved.workspace == workspace)
-            && self.guard_set_aside_sibling_focus(
+        {
+            if focused_is_frontmost
+                && let Some(at) =
+                    self.sibling_close_recheck(focused.as_ref(), server_snapshot.as_ref())
+            {
+                let mut status = self.status(failed, &outputs);
+                status.close_recheck = Some(at);
+                return Ok(status);
+            }
+            suppressed = self.guard_set_aside_sibling_focus(
                 focused.as_ref(),
                 frontmost.as_ref(),
                 workspace,
                 &visible,
                 &outputs,
                 server_snapshot.as_ref(),
-            )
-        {
-            suppressed = true;
+            );
         }
         if !suppressed {
             self.clear_suppressed_focus();

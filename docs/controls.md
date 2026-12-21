@@ -60,6 +60,16 @@ minimizing, or hiding the focused window (tiled, floating, or ignored) keeps its
 even when macOS hands focus to another window of the same app on a hidden workspace. Picking an
 entry in an app's own popup menu (such as Chrome's profile menu) that focuses one of its windows on
 a hidden workspace still switches there.
+
+<a id="focus-after-closing-a-window"></a>
+**Focus after closing a window.** For one second after Spaceman detects that a focused tile or
+float closed, it treats focus moving to another app’s parked window as a likely macOS fallback.
+It keeps the workspace visible and prefers the most recently used remaining window there. On an
+empty workspace, Spaceman asks Finder to take focus only if Finder is already running, visible,
+and has no windows. Otherwise the parked app may still receive keys. A keypress or click between
+the observed close and the activation lets that activation through. If macOS reports both actions
+together, an intentional activation can look like a fallback. Explicit workspace shortcuts still work.
+
 `Option+Shift+Tab` (`ctl move-workspace`) moves the focused workspace to another display, promotes
 the source display's previous workspace, parks the displaced target workspace, preserves Fullscreen
 Layout and focus, and persists the monitor assignment. When `per_display_workspaces = true`, it

@@ -1,3 +1,4 @@
+mod accordion;
 mod arrange;
 mod benchmarks;
 mod cross_display;

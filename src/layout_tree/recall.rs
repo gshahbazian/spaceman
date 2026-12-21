@@ -77,6 +77,7 @@ fn collect_splits(
             axis,
             auto_axis,
             children,
+            ..
         } => {
             let Some(idx) = children.iter().position(|child| child.node.contains(slot)) else {
                 return false;
@@ -193,6 +194,7 @@ fn place_in_node(
             axis,
             auto_axis,
             children,
+            ..
         } if children.len() == 1 => {
             let existing = children.remove(0).node;
             let (new_before, matched_bps) = side_for_subtree(&existing, step, slot_bundles);
@@ -206,6 +208,7 @@ fn place_in_node(
             axis,
             auto_axis,
             children,
+            ..
         } => {
             let matching_indices: Vec<usize> = (0..children.len())
                 .filter(|&i| {
@@ -473,6 +476,7 @@ fn split_two(
     Node::Split {
         axis,
         auto_axis,
+        accordion: false,
         children: ordered_pair(new_before, slot, w_new, existing, w_existing),
     }
 }

@@ -16,6 +16,7 @@ pub(super) fn retain_root(
         Node::Split {
             axis,
             auto_axis,
+            accordion,
             children,
         } => {
             let old_len = children.len();
@@ -25,6 +26,7 @@ pub(super) fn retain_root(
                 0 => Node::Split {
                     axis,
                     auto_axis,
+                    accordion,
                     children: Vec::new(),
                 },
                 1 if matches!(
@@ -48,6 +50,7 @@ pub(super) fn retain_root(
                         axis
                     },
                     auto_axis,
+                    accordion,
                     children: surviving,
                 },
                 _ => {
@@ -57,6 +60,7 @@ pub(super) fn retain_root(
                     Node::Split {
                         axis,
                         auto_axis,
+                        accordion,
                         children: surviving,
                     }
                 }
@@ -65,6 +69,7 @@ pub(super) fn retain_root(
         other => retain_node(other, retained, output, reorient).unwrap_or(Node::Split {
             axis: fallback_axis,
             auto_axis: false,
+            accordion: false,
             children: Vec::new(),
         }),
     }
@@ -81,6 +86,7 @@ fn retain_node(
         Node::Split {
             axis,
             auto_axis,
+            accordion,
             children,
         } => {
             let old_len = children.len();
@@ -94,6 +100,7 @@ fn retain_node(
                     Some(Node::Split {
                         axis,
                         auto_axis,
+                        accordion,
                         children: surviving,
                     })
                 }
@@ -111,6 +118,7 @@ fn retain_node(
                     Some(Node::Split {
                         axis,
                         auto_axis,
+                        accordion,
                         children: surviving,
                     })
                 }
@@ -159,6 +167,7 @@ pub(super) fn reorient_dwindle(node: &mut Node, frame: Rect) {
         axis,
         auto_axis,
         children,
+        ..
     } = node
     else {
         return;
@@ -169,13 +178,19 @@ pub(super) fn reorient_dwindle(node: &mut Node, frame: Rect) {
     reorient_children(children, frame, *axis);
 }
 
-fn collapse(axis: Axis, auto_axis: bool, mut children: Vec<Child>) -> Option<Node> {
+fn collapse(
+    axis: Axis,
+    auto_axis: bool,
+    accordion: bool,
+    mut children: Vec<Child>,
+) -> Option<Node> {
     match children.len() {
         0 => None,
         1 => Some(children.remove(0).node),
         _ => Some(Node::Split {
             axis,
             auto_axis,
+            accordion,
             children,
         }),
     }
@@ -188,6 +203,7 @@ pub(super) fn extract(node: Node, slot: SlotId) -> (Option<Node>, Option<Node>) 
         Node::Split {
             axis,
             auto_axis,
+            accordion,
             mut children,
         } => {
             for index in 0..children.len() {
@@ -203,7 +219,7 @@ pub(super) fn extract(node: Node, slot: SlotId) -> (Option<Node>, Option<Node>) 
                             },
                         );
                     }
-                    return (collapse(axis, auto_axis, children), Some(moved));
+                    return (collapse(axis, auto_axis, accordion, children), Some(moved));
                 }
                 if let Some(remaining) = remaining {
                     children.insert(
@@ -219,6 +235,7 @@ pub(super) fn extract(node: Node, slot: SlotId) -> (Option<Node>, Option<Node>) 
                 Some(Node::Split {
                     axis,
                     auto_axis,
+                    accordion,
                     children,
                 }),
                 None,
@@ -291,6 +308,7 @@ impl super::LayoutTree {
             Node::Split {
                 axis: fallback_axis,
                 auto_axis: false,
+                accordion: false,
                 children: Vec::new(),
             },
         );

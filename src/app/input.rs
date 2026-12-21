@@ -154,6 +154,7 @@ pub(super) const fn is_focused_command(input: &QueuedInput) -> bool {
                 | WorkerAction::Focus(_)
                 | WorkerAction::Reorder(_)
                 | WorkerAction::ToggleLayout
+                | WorkerAction::ToggleAccordion
                 | WorkerAction::Resize(_)
                 | WorkerAction::ResizeTo(..)
                 | WorkerAction::Balance

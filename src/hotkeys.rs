@@ -354,6 +354,7 @@ fn worker_action(command: &Command) -> WorkerAction {
         Command::FocusRecentGlobal => WorkerAction::FocusRecentGlobal,
         Command::MoveDirection(direction) => WorkerAction::Reorder(*direction),
         Command::Layout => WorkerAction::ToggleLayout,
+        Command::Accordion => WorkerAction::ToggleAccordion,
         Command::Fullscreen => WorkerAction::ToggleFullscreenLayout,
         Command::Float => WorkerAction::ToggleFloat,
         Command::Pin => WorkerAction::TogglePin,

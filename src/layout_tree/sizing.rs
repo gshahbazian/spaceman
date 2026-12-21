@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use crate::{Axis, Rect, ResizeDirection, SlotId};
 
 use super::{
-    Child, LayoutTree, MIN_TILE_EXTENT, Node, extent, leading, partition_children, trailing,
+    Child, LayoutTree, MIN_TILE_EXTENT, Node, child_frames, extent, leading, partition_children,
+    trailing,
 };
 
 /// The smallest cell each tile may be given by a size edit: a known minimum
@@ -320,16 +321,28 @@ fn resize_candidate(
     path: Vec<usize>,
     drag_axis: Axis,
 ) -> Option<ResizeCandidate> {
-    let Node::Split { axis, children, .. } = node else {
+    let Node::Split {
+        axis,
+        accordion,
+        children,
+        ..
+    } = node
+    else {
         return None;
     };
-    let frames = partition_children(frame, *axis, children);
+    let frames = child_frames(frame, *axis, *accordion, children);
     let index = children
         .iter()
         .position(|child| child.node.contains(slot))?;
     let child_frame = frames[index];
     let mut candidates = Vec::new();
-    if *axis == drag_axis && index > 0 && leading(expected, *axis) == leading(child_frame, *axis) {
+    // Stacked children share no boundary: a stacked window's edge moves the
+    // accordion's own boundary in an enclosing split.
+    let drag_axis_here = (!*accordion).then_some(drag_axis);
+    if Some(*axis) == drag_axis_here
+        && index > 0
+        && leading(expected, *axis) == leading(child_frame, *axis)
+    {
         let coordinate = leading(current, *axis);
         candidates.push(ResizeCandidate {
             path: path.clone(),
@@ -338,7 +351,7 @@ fn resize_candidate(
             delta: coordinate - leading(child_frame, *axis),
         });
     }
-    if *axis == drag_axis
+    if Some(*axis) == drag_axis_here
         && index + 1 < children.len()
         && trailing(expected, *axis) == trailing(child_frame, *axis)
     {
@@ -479,10 +492,16 @@ fn output_at(root: &Node, output: Rect, path: &[usize]) -> Rect {
     let mut node = root;
     let mut frame = output;
     for &index in path {
-        let Node::Split { axis, children, .. } = node else {
+        let Node::Split {
+            axis,
+            accordion,
+            children,
+            ..
+        } = node
+        else {
             break;
         };
-        frame = partition_children(frame, *axis, children)[index];
+        frame = child_frames(frame, *axis, *accordion, children)[index];
         node = &children[index].node;
     }
     frame
@@ -511,14 +530,21 @@ fn sizing_parent(
     slot: SlotId,
     path: Vec<usize>,
 ) -> Option<(Vec<usize>, usize, usize)> {
-    let Node::Split { children, .. } = node else {
+    let Node::Split {
+        accordion,
+        children,
+        ..
+    } = node
+    else {
         return None;
     };
     let index = children
         .iter()
         .position(|child| child.node.contains(slot))?;
     if matches!(children[index].node, Node::Leaf(existing) if existing == slot) {
-        return Some((path, index, children.len()));
+        // A stacked tile resizes its accordion, like a lone tile its split.
+        let siblings = if *accordion { 1 } else { children.len() };
+        return Some((path, index, siblings));
     }
     let mut child_path = path.clone();
     child_path.push(index);
@@ -533,8 +559,10 @@ fn sizing_parent(
 fn split_extent(node: &Node, axis: Axis, leaf: &impl Fn(SlotId) -> i32) -> i32 {
     match node {
         Node::Leaf(slot) => leaf(*slot),
+        // An accordion's children share none of its extent: each fills it.
         Node::Split {
             axis: split_axis,
+            accordion: false,
             children,
             ..
         } if *split_axis == axis => children
@@ -557,9 +585,22 @@ fn minimum_extent(node: &Node, axis: Axis, minimums: Minimums<'_>) -> i32 {
 const MINIMUM_TOLERANCE: i32 = 2;
 
 fn fit_node(node: &mut Node, frame: Rect, minimums: &HashMap<SlotId, (i32, i32)>) -> bool {
-    let Node::Split { axis, children, .. } = node else {
+    let Node::Split {
+        axis,
+        accordion,
+        children,
+        ..
+    } = node
+    else {
         return false;
     };
+    if *accordion {
+        let mut changed = false;
+        for child in children.iter_mut() {
+            changed |= fit_node(&mut child.node, frame, minimums);
+        }
+        return changed;
+    }
     let extents = partition_children(frame, *axis, children)
         .iter()
         .map(|child| extent(*child, *axis))

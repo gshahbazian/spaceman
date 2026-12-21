@@ -180,6 +180,20 @@ impl Engine {
         placements_for(self.display_layout(), &self.model, settings)
     }
 
+    /// Like [`Self::placements`], with each accordion shared out as a split
+    /// (see [`LayoutTree::split_placements`]): the frames directional
+    /// navigation reads.
+    pub(crate) fn navigation_placements(&self, settings: &Settings) -> Vec<Placement> {
+        let layout = self.display_layout();
+        frames_to_placements(
+            settings.spacing.place(
+                settings.usable(),
+                layout.split_placements(settings.canvas()),
+            ),
+            &self.model,
+        )
+    }
+
     /// Whether this workspace's reconciliation would bind the app's focused window to its
     /// one missing tile as a native-tab replacement
     /// ([`crate::reconcile::replaces_native_tab`]).
@@ -650,9 +664,19 @@ impl Engine {
 }
 
 fn placements_for(layout: &LayoutTree, model: &Model, settings: &Settings) -> Vec<Placement> {
-    settings
-        .spacing
-        .place(settings.usable(), layout.placements(settings.canvas()))
+    frames_to_placements(
+        settings
+            .spacing
+            .place(settings.usable(), layout.placements(settings.canvas())),
+        model,
+    )
+}
+
+fn frames_to_placements(
+    frames: Vec<(crate::SlotId, crate::Rect)>,
+    model: &Model,
+) -> Vec<Placement> {
+    frames
         .into_iter()
         .filter_map(|(id, frame)| {
             let slot = model.slot(id)?;

@@ -423,6 +423,25 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         Ok(status)
     }
 
+    /// Stacks or unstacks the split holding the focused tile.
+    pub(super) fn toggle_accordion(
+        &mut self,
+        outputs: macos::DisplayOutputs,
+        cancelled: &AtomicBool,
+    ) -> Result<CycleStatus, WorkerError> {
+        let (window, workspace) = self.focused_owner_workspace(&outputs, cancelled)?;
+        self.workspaces.deck(workspace).require_split("stacking")?;
+        if !self
+            .workspaces
+            .engine_mut(workspace)
+            .toggle_accordion(&window)
+        {
+            return Ok(self.status(0, &outputs));
+        }
+        self.workspaces.remember_focus(workspace, &window);
+        self.relayout_persist(workspace, &outputs, cancelled)
+    }
+
     pub(super) fn toggle_fullscreen_layout(
         &mut self,
         outputs: macos::DisplayOutputs,

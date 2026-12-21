@@ -57,7 +57,13 @@ fn same_shape(left: &Node, right: &Node) -> bool {
 /// required extents, and costs the sum of their cross-axis minimums. Prefer
 /// the trailing pair to keep the leading tile in place.
 fn group_if_needed(node: &mut Node, output: Rect, minimums: &HashMap<SlotId, (i32, i32)>) {
-    let Node::Split { children, axis, .. } = node else {
+    let Node::Split {
+        children,
+        axis,
+        accordion: false,
+        ..
+    } = node
+    else {
         return;
     };
     let cross = match axis {
@@ -91,6 +97,7 @@ fn group_if_needed(node: &mut Node, output: Rect, minimums: &HashMap<SlotId, (i3
     let stack = Node::Split {
         axis: cross,
         auto_axis: false,
+        accordion: false,
         children: vec![left, right],
     };
     if children.is_empty() {

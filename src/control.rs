@@ -342,6 +342,7 @@ fn parse_line(line: &str) -> Result<Command, String> {
         ["focus", direction] => WorkerAction::Focus(direction.parse()?),
         ["move-direction", direction] => WorkerAction::Reorder(direction.parse()?),
         ["layout"] => WorkerAction::ToggleLayout,
+        ["accordion"] => WorkerAction::ToggleAccordion,
         ["fullscreen"] => WorkerAction::ToggleFullscreenLayout,
         ["float"] => WorkerAction::ToggleFloat,
         ["pin"] => WorkerAction::TogglePin,

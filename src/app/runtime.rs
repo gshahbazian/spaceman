@@ -398,6 +398,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             WorkerAction::Focus(direction) => self.focus_relative(direction, outputs, cancelled),
             WorkerAction::Reorder(direction) => self.reorder_focused(direction, outputs, cancelled),
             WorkerAction::ToggleLayout => self.toggle_layout(outputs, cancelled),
+            WorkerAction::ToggleAccordion => self.toggle_accordion(outputs, cancelled),
             WorkerAction::Resize(direction) => self.resize_focused(direction, outputs, cancelled),
             WorkerAction::ResizeTo(axis, points) => {
                 self.resize_focused_to(axis, points, outputs, cancelled)
@@ -646,7 +647,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let mut placements = self
                 .workspaces
                 .engine(resolved.workspace)
-                .placements(&settings);
+                .navigation_placements(&settings);
             self.workspaces
                 .deck(resolved.workspace)
                 .place(&mut placements, settings.single());

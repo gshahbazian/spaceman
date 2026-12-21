@@ -342,6 +342,7 @@ pub(crate) enum WorkerAction {
     Focus(Direction),
     Reorder(Direction),
     ToggleLayout,
+    ToggleAccordion,
     Resize(ResizeDirection),
     /// Resize the focused window to this width (`Horizontal`) or height (`Vertical`) in points.
     ResizeTo(crate::Axis, i32),
@@ -424,6 +425,7 @@ impl WorkerAction {
             Self::Focus(_) => "focus queued".into(),
             Self::Reorder(_) => "directional move queued".into(),
             Self::ToggleLayout => "layout toggle queued".into(),
+            Self::ToggleAccordion => "accordion toggle queued".into(),
             Self::Resize(_) => "resize queued".into(),
             Self::ResizeTo(..) => "resize queued".into(),
             Self::Balance => "balance queued".into(),

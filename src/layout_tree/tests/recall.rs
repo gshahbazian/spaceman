@@ -37,12 +37,14 @@ fn five_app_ultrawide_tree() -> (LayoutTree, HashMap<SlotId, &'static str>, Rect
         root: Node::Split {
             axis: Axis::Horizontal,
             auto_axis: false,
+            accordion: false,
             children: vec![
                 Child {
                     weight: 1024,
                     node: Node::Split {
                         axis: Axis::Vertical,
                         auto_axis: false,
+                        accordion: false,
                         children: vec![
                             Child {
                                 weight: 576,
@@ -187,6 +189,7 @@ fn nested_binary_dwindle_tree_preserves_inner_split_and_weights_on_relaunch() {
         root: Node::Split {
             axis: Axis::Horizontal,
             auto_axis: true,
+            accordion: false,
             children: vec![
                 Child {
                     weight: 1280,
@@ -197,6 +200,7 @@ fn nested_binary_dwindle_tree_preserves_inner_split_and_weights_on_relaunch() {
                     node: Node::Split {
                         axis: Axis::Horizontal,
                         auto_axis: true,
+                        accordion: false,
                         children: vec![
                             Child {
                                 weight: 768,
@@ -269,6 +273,7 @@ fn a_same_app_pair_returning_together_keeps_its_order() {
         root: Node::Split {
             axis: Axis::Horizontal,
             auto_axis: true,
+            accordion: false,
             children: vec![
                 Child {
                     weight: 1,
@@ -333,6 +338,7 @@ fn recall_then_close_left(inner_auto: bool) -> (Placements, Placements) {
         root: Node::Split {
             axis: Axis::Horizontal,
             auto_axis: true,
+            accordion: false,
             children: vec![
                 leaf(1),
                 Child {
@@ -340,6 +346,7 @@ fn recall_then_close_left(inner_auto: bool) -> (Placements, Placements) {
                     node: Node::Split {
                         axis: Axis::Vertical,
                         auto_axis: inner_auto,
+                        accordion: false,
                         children: vec![leaf(2), leaf(3)],
                     },
                 },

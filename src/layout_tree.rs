@@ -41,6 +41,11 @@ enum Node {
         /// false so saved layouts keep their existing split directions.
         #[serde(default, skip_serializing_if = "is_false")]
         auto_axis: bool,
+        /// True when the split stacks its children instead of sharing its
+        /// frame: every child fills the split and the focused one is in front.
+        /// Missing in state saved by earlier builds, which defaults to false.
+        #[serde(default, skip_serializing_if = "is_false")]
+        accordion: bool,
         children: Vec<Child>,
     },
 }
@@ -57,6 +62,7 @@ impl LayoutTree {
             root: Node::Split {
                 axis,
                 auto_axis: false,
+                accordion: false,
                 children: slots
                     .into_iter()
                     .map(|slot| Child {
@@ -76,6 +82,7 @@ impl LayoutTree {
             root: Node::Split {
                 axis,
                 auto_axis: false,
+                accordion: false,
                 children: slots
                     .into_iter()
                     .map(|(slot, weight)| Child {
@@ -182,6 +189,7 @@ impl LayoutTree {
             Node::Split {
                 axis: fallback_axis,
                 auto_axis: false,
+                accordion: false,
                 children: Vec::new(),
             },
         );
@@ -277,8 +285,30 @@ impl LayoutTree {
 
     pub(crate) fn placements(&self, output: Rect) -> Vec<(SlotId, Rect)> {
         let mut placements = Vec::new();
-        place(&self.root, output, &mut placements);
+        place(&self.root, output, true, &mut placements);
         placements
+    }
+
+    /// Like [`Self::placements`], but an accordion shares its frame as an
+    /// ordinary split would: the cells directional navigation steps through,
+    /// so moving along an accordion walks its stack and moving across leaves it.
+    pub(crate) fn split_placements(&self, output: Rect) -> Vec<(SlotId, Rect)> {
+        let mut placements = Vec::new();
+        place(&self.root, output, false, &mut placements);
+        placements
+    }
+
+    /// Stack or unstack the split holding `slot` directly. False when `slot`
+    /// is not a leaf of this tree.
+    pub(crate) fn toggle_accordion(&mut self, slot: SlotId) -> bool {
+        self.unwrap_single_split_root();
+        match parent_split_mut(&mut self.root, slot) {
+            Some(Node::Split { accordion, .. }) => {
+                *accordion = !*accordion;
+                true
+            }
+            _ => false,
+        }
     }
 
     pub(crate) fn swap(&mut self, first: SlotId, second: SlotId) -> bool {
@@ -352,6 +382,7 @@ impl LayoutTree {
             self.root = Node::Split {
                 axis: longer_axis(output),
                 auto_axis: true,
+                accordion: false,
                 children: vec![Child {
                     weight: 1,
                     node: Node::Leaf(slot),
@@ -363,6 +394,11 @@ impl LayoutTree {
         // just this tile keeps its direction for the next tile; only
         // auto-chosen splits follow the shape.
         if join_lone_manual_split(&mut self.root, target, slot) {
+            return slot;
+        }
+        // A tile opened from a stacked tile joins its stack rather than
+        // splitting a cell every stacked tile fills.
+        if insert_sibling_in_accordion(&mut self.root, target, slot) {
             return slot;
         }
         let frame = shown
@@ -402,6 +438,7 @@ impl LayoutTree {
                 *root = Node::Split {
                     axis,
                     auto_axis: false,
+                    accordion: false,
                     children: vec![
                         Child {
                             weight: 1,
@@ -449,6 +486,7 @@ fn split_leaf(node: &mut Node, target: SlotId, inserted: SlotId, axis: Axis) -> 
             *node = Node::Split {
                 axis,
                 auto_axis: true,
+                accordion: false,
                 children: vec![
                     Child {
                         weight: 1,
@@ -556,6 +594,7 @@ fn split_pair(direction: Direction, moved: Node, anchor: Node) -> Node {
     Node::Split {
         axis: direction_axis(direction),
         auto_axis: false,
+        accordion: false,
         children: if matches!(direction, Direction::Left | Direction::Up) {
             vec![moved, anchor]
         } else {
@@ -577,6 +616,7 @@ fn insert_relative(node: &mut Node, target: SlotId, moved: Node, direction: Dire
         Node::Split {
             axis: parent_axis,
             auto_axis,
+            accordion,
             children,
         } => {
             let Some(index) = children
@@ -585,7 +625,9 @@ fn insert_relative(node: &mut Node, target: SlotId, moved: Node, direction: Dire
             else {
                 return false;
             };
-            if *parent_axis == axis
+            // A tile moved onto a stacked tile joins the stack on any side;
+            // nesting a split inside one stacked cell is never wanted.
+            if (*parent_axis == axis || *accordion)
                 && matches!(children[index].node, Node::Leaf(existing) if existing == target)
             {
                 // Resize stores pixel-scale weights. A literal 1 here would
@@ -643,17 +685,83 @@ fn leaf_weight(node: &Node, slot: SlotId) -> Option<u32> {
     None
 }
 
-fn place(node: &Node, frame: Rect, placements: &mut Vec<(SlotId, Rect)>) {
+fn place(node: &Node, frame: Rect, stack: bool, placements: &mut Vec<(SlotId, Rect)>) {
     match node {
         Node::Leaf(slot) => placements.push((*slot, frame)),
+        Node::Split {
+            accordion: true,
+            children,
+            ..
+        } if stack => {
+            for child in children {
+                place(&child.node, frame, stack, placements);
+            }
+        }
         Node::Split { axis, children, .. } => {
             for (child, child_frame) in children
                 .iter()
                 .zip(partition_children(frame, *axis, children))
             {
-                place(&child.node, child_frame, placements);
+                place(&child.node, child_frame, stack, placements);
             }
         }
+    }
+}
+
+/// The split holding `slot` as a direct leaf child.
+fn parent_split_mut(node: &mut Node, slot: SlotId) -> Option<&mut Node> {
+    let Node::Split { children, .. } = node else {
+        return None;
+    };
+    if children.iter().any(|child| child.node == Node::Leaf(slot)) {
+        return Some(node);
+    }
+    let Node::Split { children, .. } = node else {
+        return None;
+    };
+    children
+        .iter_mut()
+        .find_map(|child| parent_split_mut(&mut child.node, slot))
+}
+
+/// Insert `slot` right after `anchor` when `anchor` sits directly in an accordion.
+fn insert_sibling_in_accordion(node: &mut Node, anchor: SlotId, slot: SlotId) -> bool {
+    let Node::Split {
+        accordion,
+        children,
+        ..
+    } = node
+    else {
+        return false;
+    };
+    if let Some(index) = children
+        .iter()
+        .position(|child| child.node == Node::Leaf(anchor))
+    {
+        if !*accordion {
+            return false;
+        }
+        children.insert(
+            index + 1,
+            Child {
+                weight: average_weight(children),
+                node: Node::Leaf(slot),
+            },
+        );
+        return true;
+    }
+    children
+        .iter_mut()
+        .any(|child| insert_sibling_in_accordion(&mut child.node, anchor, slot))
+}
+
+/// Each child's frame in a split: its share along `axis`, or the whole frame
+/// in an accordion.
+fn child_frames(frame: Rect, axis: Axis, accordion: bool, children: &[Child]) -> Vec<Rect> {
+    if accordion {
+        vec![frame; children.len()]
+    } else {
+        partition_children(frame, axis, children)
     }
 }
 

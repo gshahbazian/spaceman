@@ -18,6 +18,11 @@ impl Engine {
         self.commit_layout();
     }
 
+    /// Stacks or unstacks the split holding `window`'s tile.
+    pub(crate) fn toggle_accordion(&mut self, window: &PhysicalWindowId) -> bool {
+        self.edit_requested(window, LayoutTree::toggle_accordion)
+    }
+
     pub(crate) fn swap_windows(
         &mut self,
         first: &PhysicalWindowId,

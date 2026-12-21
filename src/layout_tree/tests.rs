@@ -4,6 +4,7 @@ use crate::{Axis, Direction, Rect, ResizeDirection, SlotId};
 
 use super::{Child, LayoutTree, MIN_TILE_EXTENT, Node};
 
+mod accordion;
 mod dwindle_close_open;
 mod dwindle_nested_manual_axis;
 mod recall;
@@ -247,6 +248,7 @@ fn fitting_minimums_reaches_into_nested_splits_and_leaves_impossible_splits_alon
         root: Node::Split {
             axis: Axis::Horizontal,
             auto_axis: false,
+            accordion: false,
             children: vec![
                 Child {
                     weight: 1,
@@ -257,6 +259,7 @@ fn fitting_minimums_reaches_into_nested_splits_and_leaves_impossible_splits_alon
                     node: Node::Split {
                         axis: Axis::Vertical,
                         auto_axis: false,
+                        accordion: false,
                         children: vec![
                             Child {
                                 weight: 1,

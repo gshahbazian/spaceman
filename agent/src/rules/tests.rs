@@ -37,7 +37,7 @@ fn reads_rules_in_file_order() {
     assert_eq!(doc.error, None);
     let rules = doc.rules();
     assert_eq!(rules.len(), 3);
-    assert_eq!(rules[0].place, Place::Float);
+    assert_eq!(rules[0].place, Place::Float(None));
     assert_eq!(rules[1].place, Place::Workspace(ws("9")));
     assert_eq!(
         rules[1].title.as_deref(),
@@ -49,14 +49,14 @@ fn reads_rules_in_file_order() {
 #[test]
 fn moving_a_rule_keeps_comments_and_the_rest_of_the_file() {
     let mut doc = Doc::parse(SOURCE);
-    doc.place(1, Place::Float);
+    doc.place(1, Place::Float(None));
     doc.place(0, Place::Workspace(ws("3")));
     let source = doc.source();
     assert!(source.contains("# OpenCode Browser's agent window."));
     assert!(source.contains("title = \"OpenCode Browser agents - Brave\""));
     let rules = Doc::parse(&source).rules();
     assert_eq!(rules[0].place, Place::Workspace(ws("3")));
-    assert_eq!(rules[1].place, Place::Float);
+    assert_eq!(rules[1].place, Place::Float(None));
     assert!(spaceman::config::Config::parse(&source).is_ok());
     assert!(
         source.contains("workspace = 3\n"),
@@ -82,7 +82,7 @@ fn adds_and_removes_rules() {
 #[test]
 fn adds_to_an_empty_file() {
     let mut doc = Doc::parse(EMPTY);
-    doc.add("anomaly.hex", Place::Float);
+    doc.add("anomaly.hex", Place::Float(None));
     assert!(spaceman::config::Config::parse(&doc.source()).is_ok());
     assert_eq!(doc.rules().len(), 1);
 }
@@ -113,14 +113,14 @@ fn a_tile_rule_reads_back_and_the_hud_float_replaces_it_in_place() {
     assert!(doc.error.is_none());
     assert_eq!(
         doc.app_place("com.apple.systempreferences"),
-        Some(Place::Tile)
+        Some(Place::Tile(None))
     );
     // Floating it from the HUD rewrites the tile rule rather than adding a second
     // rule the first-match tile rule would shadow.
-    doc.set_app_place("com.apple.systempreferences", Some(Place::Float));
+    doc.set_app_place("com.apple.systempreferences", Some(Place::Float(None)));
     assert_eq!(doc.rules().len(), 1);
-    assert_eq!(doc.rules()[0].place, Place::Float);
-    doc.place(0, Place::Tile);
+    assert_eq!(doc.rules()[0].place, Place::Float(None));
+    doc.place(0, Place::Tile(None));
     assert!(doc.source().contains("action = \"tile\""));
     assert!(spaceman::config::Config::parse(&doc.source()).is_ok());
 }
@@ -134,8 +134,8 @@ fn set_app_place_updates_bundle_rule_without_touching_title_rules() {
         doc.app_place("com.brave.Browser"),
         Some(Place::Workspace(ws("1")))
     );
-    doc.set_app_place("com.brave.Browser", Some(Place::Float));
-    assert_eq!(doc.app_place("com.brave.Browser"), Some(Place::Float));
+    doc.set_app_place("com.brave.Browser", Some(Place::Float(None)));
+    assert_eq!(doc.app_place("com.brave.Browser"), Some(Place::Float(None)));
     doc.set_app_place("com.brave.Browser", None);
     assert_eq!(doc.app_place("com.brave.Browser"), None);
     // Title-specific rule on com.brave.Browser stays intact.
@@ -354,13 +354,13 @@ fn inline_rules_array_reads_adds_moves_and_removes_without_losing_entries() {
         let initial = doc.rules();
         assert_eq!(initial.len(), 2, "source:\n{source}");
         assert_eq!(initial[0].bundle_id.as_deref(), Some("com.example.First"));
-        assert_eq!(initial[0].place, Place::Float);
+        assert_eq!(initial[0].place, Place::Float(None));
         assert_eq!(initial[1].bundle_id.as_deref(), Some("com.example.Second"));
         assert_eq!(initial[1].place, Place::Workspace(ws("M")));
         assert_eq!(doc.named_workspaces(), vec![ws("M")]);
 
         // Adding a third app keeps both existing inline rules and produces valid TOML.
-        doc.add("com.example.Third", Place::Float);
+        doc.add("com.example.Third", Place::Float(None));
         let after_add = doc.source();
         assert!(
             spaceman::config::Config::parse(&after_add).is_ok(),
@@ -371,11 +371,11 @@ fn inline_rules_array_reads_adds_moves_and_removes_without_losing_entries() {
         assert_eq!(rules[0].bundle_id.as_deref(), Some("com.example.First"));
         assert_eq!(rules[1].bundle_id.as_deref(), Some("com.example.Second"));
         assert_eq!(rules[2].bundle_id.as_deref(), Some("com.example.Third"));
-        assert_eq!(rules[2].place, Place::Float);
+        assert_eq!(rules[2].place, Place::Float(None));
 
         // Moving rules updates action/workspace in place without losing the other rules.
         doc.place(0, Place::Workspace(ws("3")));
-        doc.place(1, Place::Float);
+        doc.place(1, Place::Float(None));
         let after_move = doc.source();
         assert!(
             spaceman::config::Config::parse(&after_move).is_ok(),
@@ -384,8 +384,8 @@ fn inline_rules_array_reads_adds_moves_and_removes_without_losing_entries() {
         let moved = Doc::parse(&after_move).rules();
         assert_eq!(moved.len(), 3);
         assert_eq!(moved[0].place, Place::Workspace(ws("3")));
-        assert_eq!(moved[1].place, Place::Float);
-        assert_eq!(moved[2].place, Place::Float);
+        assert_eq!(moved[1].place, Place::Float(None));
+        assert_eq!(moved[2].place, Place::Float(None));
 
         // Removing every rule empties the key cleanly.
         doc.remove(1);

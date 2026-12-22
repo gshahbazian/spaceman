@@ -113,8 +113,8 @@ pub enum WindowDisposition {
 #[derive(Clone, Debug)]
 struct WindowRule {
     matcher: WindowMatcher,
-    action: WindowDisposition,
-    /// `windows = "all"`: a `route` rule that routes every new window of its app.
+    patch: DispositionPatch,
+    /// `windows = "all"`: a rule that routes every new window of its app.
     every_window: bool,
 }
 
@@ -374,47 +374,11 @@ impl Config {
                 raw.version
             ));
         }
-        let mut rules = Vec::with_capacity(raw.rules.len());
-        for rule in raw.rules {
-            if rule.bundle_id.is_none() && rule.title.is_none() && rule.title_contains.is_none() {
-                return Err("window rule must contain at least one matcher".into());
-            }
-            if let Some(bundle_id) = rule.bundle_id.as_deref() {
-                validate_bundle_id(bundle_id)
-                    .map_err(|reason| format!("window rule bundle_id {reason}"))?;
-            }
-            if rule.title.as_deref().is_some_and(str::is_empty) {
-                return Err("title cannot be empty".into());
-            }
-            if rule.title_contains.as_deref().is_some_and(str::is_empty) {
-                return Err("title_contains cannot be empty".into());
-            }
-            let action = match (rule.action.as_str(), rule.workspace) {
-                ("float", None) => WindowDisposition::Floating,
-                ("pin", None) => WindowDisposition::Pinned,
-                ("ignore", None) => WindowDisposition::Ignored,
-                ("tile", None) => WindowDisposition::Tiled,
-                ("route", Some(workspace)) => WindowDisposition::Route(workspace),
-                ("float", Some(_)) => return Err("float rule cannot specify workspace".into()),
-                ("pin", Some(_)) => return Err("pin rule cannot specify workspace".into()),
-                ("ignore", Some(_)) => return Err("ignore rule cannot specify workspace".into()),
-                ("tile", Some(_)) => return Err("tile rule cannot specify workspace".into()),
-                ("route", None) => return Err("route rule requires workspace".into()),
-                (action, _) => return Err(format!("unknown window rule action {action:?}")),
-            };
-            if rule.windows.is_some() && !matches!(action, WindowDisposition::Route(_)) {
-                return Err(format!("{} rule cannot specify windows", rule.action));
-            }
-            rules.push(WindowRule {
-                matcher: WindowMatcher {
-                    bundle_id: rule.bundle_id,
-                    title: rule.title,
-                    title_contains: rule.title_contains.map(|value| value.to_lowercase()),
-                },
-                action,
-                every_window: rule.windows == Some(RouteWindows::All),
-            });
-        }
+        let rules = raw
+            .rules
+            .into_iter()
+            .map(WindowRule::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
         let mut seen_workspaces = HashSet::with_capacity(raw.workspaces.len());
         let mut workspace_monitors = Vec::with_capacity(raw.workspaces.len());
         let mut workspace_launches = Vec::new();
@@ -653,7 +617,7 @@ impl Config {
     pub fn patch(&self, bundle_id: &str, window: &ObservedWindow) -> DispositionPatch {
         let rule = self
             .matching_rule(bundle_id, window)
-            .map_or(DispositionPatch::NONE, |rule| rule.action.into());
+            .map_or(DispositionPatch::NONE, |rule| rule.patch);
         rule.over(crate::defaults::patch(bundle_id))
     }
 
@@ -672,27 +636,25 @@ impl Config {
                         .as_deref()
                         .is_none_or(|value| same_bundle_id(value, bundle_id))
             })
-            .map_or(DispositionPatch::NONE, |rule| rule.action.into());
+            .map_or(DispositionPatch::NONE, |rule| rule.patch);
         rule.over(crate::defaults::patch(bundle_id))
     }
 
-    /// Whether the `route` rule matching `window` routes it even when its app already has a
+    /// Whether the workspace rule matching `window` routes it even when its app already has a
     /// window: a title-matched route, or one with `windows = "all"`. A bundle-level route
     /// otherwise takes only an app's first window.
     #[must_use]
     pub fn routes_every_window(&self, bundle_id: &str, window: &ObservedWindow) -> bool {
         self.matching_rule(bundle_id, window).is_some_and(|rule| {
-            matches!(rule.action, WindowDisposition::Route(_))
-                && (rule.matcher.matches_titles() || rule.every_window)
+            rule.patch.home.is_some() && (rule.matcher.matches_titles() || rule.every_window)
         })
     }
 
-    /// Whether `window` matched a title-specific `route` rule rather than a bundle-level one.
+    /// Whether `window` matched a title-specific workspace rule rather than a bundle-level one.
     #[must_use]
     pub fn matches_title_route(&self, bundle_id: &str, window: &ObservedWindow) -> bool {
-        self.matching_rule(bundle_id, window).is_some_and(|rule| {
-            matches!(rule.action, WindowDisposition::Route(_)) && rule.matcher.matches_titles()
-        })
+        self.matching_rule(bundle_id, window)
+            .is_some_and(|rule| rule.patch.home.is_some() && rule.matcher.matches_titles())
     }
 
     pub fn configure_workspaces(&self, workspaces: &mut Workspaces) {
@@ -785,7 +747,7 @@ impl Config {
     fn has_workspace_route(&self, workspace: WorkspaceId) -> bool {
         self.rules
             .iter()
-            .any(|rule| rule.action == WindowDisposition::Route(workspace))
+            .any(|rule| rule.patch.home == Some(workspace))
     }
 
     pub fn named_workspaces(&self) -> impl Iterator<Item = WorkspaceId> + '_ {
@@ -803,10 +765,7 @@ impl Config {
                             .any(|(existing, _)| existing == workspace)
                     }),
             )
-            .chain(self.rules.iter().filter_map(|rule| match rule.action {
-                WindowDisposition::Route(workspace) => Some(workspace),
-                _ => None,
-            }))
+            .chain(self.rules.iter().filter_map(|rule| rule.patch.home))
             .filter(|workspace| workspace.letter().is_some())
     }
 }

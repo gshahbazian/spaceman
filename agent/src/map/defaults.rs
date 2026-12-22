@@ -47,7 +47,7 @@ pub(super) fn listed(rules: &[Rule], running: &[String]) -> Vec<DefaultFloat> {
             });
             let tiled = match own.map(|rule| rule.place) {
                 None => false,
-                Some(Place::Tile) => true,
+                Some(Place::Tile(None)) => true,
                 Some(_) => return None,
             };
             let is_running = running
@@ -101,7 +101,7 @@ pub fn fixture_default_floats() -> Vec<String> {
 
 /// Calculator tiled by a rule, and Stickies' menu open.
 pub(super) fn fixture_menu(ui: &mut Ui) {
-    ui.set_default_float("com.apple.calculator", Some(Place::Tile));
+    ui.set_default_float("com.apple.calculator", Some(Place::Tile(None)));
     ui.menu = FLOATING_BUNDLES
         .iter()
         .position(|bundle_id| *bundle_id == "com.apple.Stickies")
@@ -206,7 +206,7 @@ impl MapView<'_> {
             .open(open)
             .on_close(|ui: &mut Ui| ui.menu = None)
             .item(choice("Float", !item.tiled, None))
-            .item(choice("Tile", item.tiled, Some(Place::Tile)))
+            .item(choice("Tile", item.tiled, Some(Place::Tile(None))))
             .item(choice("Pin on all workspaces", false, Some(Place::Pin)))
             .build(self.p.k, layer)
     }

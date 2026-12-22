@@ -211,7 +211,7 @@ pub(crate) fn rules_help(executable: &str) -> String {
         "Usage:",
         &format!("  {executable} rules list [--json]"),
         &format!(
-            "  {executable} rules add --app <bundle-id> (--workspace <ws> | --float | --pin | --tile | --ignore)"
+            "  {executable} rules add --app <bundle-id> [--workspace <ws>] [--auto | --float | --tile | --pin | --ignore]"
         ),
         "                         [--title <title> | --title-contains <text>] [--windows first|all]",
         "                         [--position <index>] [--json]",
@@ -223,8 +223,10 @@ pub(crate) fn rules_help(executable: &str) -> String {
         "  --title <title>            Require an exact window title match",
         "  --title-contains <text>    Require the window title to contain <text>, ignoring case",
         "  --workspace <ws>           Route matching windows to workspace 1-10 or A-Z",
+        "                             Use alone or with --auto, --tile, or --float",
         "  --windows first|all        Which new windows a --workspace rule takes: the app's first (default)",
         "                             or all of them",
+        "  --auto                     Use normal window classification even with float_new_windows",
         "  --float                    Float matching windows without tiling",
         "  --pin                      Float matching windows and show them on every workspace of their display",
         "  --tile                     Tile matching windows even if they look like dialogs",

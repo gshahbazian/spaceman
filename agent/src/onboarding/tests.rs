@@ -658,7 +658,7 @@ fn tiling_a_built_in_float_on_the_board_saves_a_tile_rule() {
         .filter(|rule| !before.iter().any(|old| old.bundle_id == rule.bundle_id))
         .map(|rule| (rule.bundle_id, rule.place))
         .collect();
-    assert_eq!(added, [(Some(STICKIES.to_owned()), Place::Tile)]);
+    assert_eq!(added, [(Some(STICKIES.to_owned()), Place::Tile(None))]);
 }
 
 #[test]

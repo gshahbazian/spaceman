@@ -17,9 +17,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         if patch.floats() || patch.is_ignored() {
             return false;
         }
-        if self.config.float_new_windows()
-            && patch.management != Some(crate::config::Management::Tile)
-        {
+        if self.config.float_new_windows() && patch.management.is_none() {
             return false;
         }
         true

@@ -72,9 +72,13 @@ outer = 0
 # Rules are optional, ordered, and first-match wins. Every matcher present in a
 # rule must match: bundle_id and title exactly, title_contains as a
 # case-insensitive part of the title. Valid actions are "float", "pin",
-# "tile", "route", and "ignore". "tile" tiles a window Spaceman would otherwise
+# "auto", "tile", "route", and "ignore". "tile" tiles a window Spaceman would otherwise
 # float as a dialog or a built-in floating utility; "pin" floats a window and
 # shows it on every workspace.
+#
+# "auto" skips float_new_windows but keeps built-in dialog and utility detection.
+# "auto", "tile", and "float" accept an optional workspace. Set windows = "all"
+# with a workspace to route every matching new window.
 #
 # Without a rule, a short list of utilities (Stickies, Calculator, System
 # Settings, 1Password and others in src/defaults.rs) floats at its own size.

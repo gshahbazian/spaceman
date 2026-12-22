@@ -3,18 +3,24 @@
 //! Three sources say how a window is handled: the first matching user `[[rules]]` entry, the
 //! built-in defaults ([`crate::defaults`]), and the window's own traits (a fixed-size panel
 //! floats). Each is a [`DispositionPatch`] that may set how the window is managed and which
-//! workspace it opens on, independently. [`DispositionPatch::over`] merges them left-biased,
-//! field by field, so `rule.over(default).over(traits)` keeps the rule's choice wherever it
+//! workspace it opens on, independently. [`DispositionPatch::over`] merges them
+//! field by field. `rule.over(default).over(traits)` keeps the rule's choice wherever it
 //! made one and falls through to the default and then the traits elsewhere: a `route` rule
-//! for a utility that floats by default floats it on the routed workspace.
+//! for a utility that floats by default floats it on the routed workspace. `auto` defers to
+//! both defaults and traits while bypassing the global float preference.
 
 use crate::WorkspaceId;
 
-use super::{Config, WindowDisposition};
+use super::{
+    Config, RawWindowRule, RouteWindows, WindowDisposition, WindowMatcher, WindowRule,
+    validate_bundle_id,
+};
 
 /// How a window is managed, when a source decides it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Management {
+    /// Use built-in app and window classification before the global new-window default.
+    Auto,
     /// Tiled even when it looks like a dialog or non-resizable panel.
     Tile,
     /// Native size, owned by one workspace: parks and restores with it.
@@ -53,6 +59,9 @@ impl DispositionPatch {
     pub const fn over(self, fallback: Self) -> Self {
         Self {
             management: match self.management {
+                // Auto yields to built-in defaults and window traits. If neither
+                // decides, keep the explicit choice so float_new_windows won't apply.
+                Some(Management::Auto) if fallback.management.is_some() => fallback.management,
                 Some(management) => Some(management),
                 None => fallback.management,
             },
@@ -91,13 +100,58 @@ impl DispositionPatch {
     }
 }
 
+impl TryFrom<RawWindowRule> for WindowRule {
+    type Error = String;
+    fn try_from(rule: RawWindowRule) -> Result<Self, Self::Error> {
+        if rule.bundle_id.is_none() && rule.title.is_none() && rule.title_contains.is_none() {
+            return Err("window rule must contain at least one matcher".into());
+        }
+        if let Some(bundle_id) = rule.bundle_id.as_deref() {
+            validate_bundle_id(bundle_id)
+                .map_err(|reason| format!("window rule bundle_id {reason}"))?;
+        }
+        if rule.title.as_deref().is_some_and(str::is_empty) {
+            return Err("title cannot be empty".into());
+        }
+        if rule.title_contains.as_deref().is_some_and(str::is_empty) {
+            return Err("title_contains cannot be empty".into());
+        }
+        let management = match (rule.action.as_str(), rule.workspace) {
+            ("auto", _) => Some(Management::Auto),
+            ("float", _) => Some(Management::Float),
+            ("tile", _) => Some(Management::Tile),
+            ("pin", None) => Some(Management::Pin),
+            ("ignore", None) => Some(Management::Ignore),
+            ("route", Some(_)) => None,
+            ("pin" | "ignore", Some(_)) => {
+                return Err(format!("{} rule cannot specify workspace", rule.action));
+            }
+            ("route", None) => return Err("route rule requires workspace".into()),
+            (action, _) => return Err(format!("unknown window rule action {action:?}")),
+        };
+        if rule.windows.is_some() && rule.workspace.is_none() {
+            return Err(format!("{} rule cannot specify windows", rule.action));
+        }
+        Ok(Self {
+            matcher: WindowMatcher {
+                bundle_id: rule.bundle_id,
+                title: rule.title,
+                title_contains: rule.title_contains.map(|value| value.to_lowercase()),
+            },
+            patch: DispositionPatch {
+                management,
+                home: rule.workspace,
+            },
+            every_window: rule.windows == Some(RouteWindows::All),
+        })
+    }
+}
+
 impl Config {
     /// Whether any rule ignores windows. Built-in defaults never do.
     #[must_use]
     pub fn has_ignore_rules(&self) -> bool {
-        self.rules
-            .iter()
-            .any(|rule| rule.action == WindowDisposition::Ignored)
+        self.rules.iter().any(|rule| rule.patch.is_ignored())
     }
 
     /// Whether some rule that can match `bundle_id`'s windows looks at titles, so a window's
@@ -139,6 +193,7 @@ mod tests {
         let mut patches = vec![DispositionPatch::NONE];
         for management in [
             None,
+            Some(Management::Auto),
             Some(Management::Tile),
             Some(Management::Float),
             Some(Management::Pin),

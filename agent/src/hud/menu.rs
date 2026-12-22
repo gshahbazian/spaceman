@@ -91,9 +91,9 @@ impl HudSink for LiveHudSink {
 /// `route` rule only says where windows open, so a built-in float still floats there.
 fn floats(current: Option<Place>, floats_by_default: bool) -> bool {
     match current {
-        Some(Place::Float | Place::Pin) => true,
-        Some(Place::Tile | Place::Ignore) => false,
-        Some(Place::Workspace(_)) | None => floats_by_default,
+        Some(Place::Float(_) | Place::Pin) => true,
+        Some(Place::Tile(_) | Place::Ignore) => false,
+        Some(Place::Workspace(_) | Place::Auto(_)) | None => floats_by_default,
     }
 }
 
@@ -123,7 +123,7 @@ pub fn build_app_menu(
     let route_item = |id: &str, home: WorkspaceId| {
         PopupItem::new(id, format!("Always open {app_name} on Workspace {home}"))
             .symbol("arrow.down.right.square")
-            .checked(current == Some(Place::Workspace(home)))
+            .checked(current.and_then(Place::home) == Some(home))
     };
     let mut menu = PopupMenu::new()
         .item(float_item)
@@ -131,7 +131,7 @@ pub fn build_app_menu(
         .separator()
         .item(route_item(ID_TOGGLE_ROUTE, workspace));
     // A home on another workspace stays in the menu, checked: picking it removes the rule.
-    if let Some(Place::Workspace(other)) = current
+    if let Some(other) = current.and_then(Place::home)
         && other != workspace
     {
         menu = menu.item(route_item(ID_CLEAR_ROUTE, other));
@@ -150,19 +150,29 @@ pub fn resolve_app_menu_pick(
 ) -> Option<Option<Place>> {
     let workspace = workspace.canonical();
     // Floating, the way this app floats with the fewest rules: a built-in float needs none.
-    let floating = (!floats_by_default).then_some(Place::Float);
+    let floating = (!floats_by_default).then_some(Place::Float(None));
+    let home = current.and_then(Place::home);
     match picked {
+        ID_TOGGLE_FLOAT if home.is_some() => Some(Some(if floats(current, floats_by_default) {
+            Place::Tile(home)
+        } else {
+            Place::Float(home)
+        })),
         ID_TOGGLE_FLOAT if floats(current, floats_by_default) => {
             // Tiling a built-in float takes a `tile` rule; any other app tiles with no rule.
-            Some(floats_by_default.then_some(Place::Tile))
+            Some(floats_by_default.then_some(Place::Tile(None)))
         }
         ID_TOGGLE_FLOAT => Some(floating),
         // Unpinning leaves the windows floating on the workspace they are on.
         ID_TOGGLE_PIN if current == Some(Place::Pin) => Some(floating),
         ID_TOGGLE_PIN => Some(Some(Place::Pin)),
-        ID_TOGGLE_ROUTE if current == Some(Place::Workspace(workspace)) => Some(None),
-        ID_TOGGLE_ROUTE => Some(Some(Place::Workspace(workspace))),
-        ID_CLEAR_ROUTE => Some(None),
+        ID_TOGGLE_ROUTE if home == Some(workspace) => Some(current.and_then(|p| p.with_home(None))),
+        ID_TOGGLE_ROUTE => Some(
+            current
+                .unwrap_or(Place::Workspace(workspace))
+                .with_home(Some(workspace)),
+        ),
+        ID_CLEAR_ROUTE => Some(current.and_then(|p| p.with_home(None))),
         _ => None,
     }
 }

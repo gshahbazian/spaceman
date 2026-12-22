@@ -18,7 +18,7 @@ use crate::{
     Menu, Pane, Ui, apps,
     controls::{self, METRICS, Paint},
     panes::shortcuts::switch_keys,
-    rules::{Doc, Place},
+    rules::Doc,
     view::scroll_body,
 };
 
@@ -433,7 +433,7 @@ fn launch_candidates(ui: &Ui, workspace: WorkspaceId, current: &[String]) -> Vec
         push(bundle_id, None);
     }
     for rule in ui.doc.rules() {
-        if rule.place == Place::Workspace(workspace)
+        if rule.place.home() == Some(workspace)
             && let Some(bundle_id) = &rule.bundle_id
         {
             push(bundle_id, None);

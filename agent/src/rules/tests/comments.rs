@@ -89,7 +89,7 @@ fn doc_edit_and_save_preserves_external_edits_symlinks_and_detects_conflicts() {
         doc.rules()[0].bundle_id.as_deref(),
         Some("com.apple.Safari")
     );
-    assert_eq!(doc.rules()[0].place, Place::Float);
+    assert_eq!(doc.rules()[0].place, Place::Float(None));
     assert_eq!(
         doc.rules()[1].bundle_id.as_deref(),
         Some("com.apple.TextEdit")
@@ -351,13 +351,13 @@ fn rule_placement_and_settings_edits_preserve_retained_key_comments() {
 
     // Route -> float removes workspace and keeps the comment above retained action.
     let mut doc = Doc::parse(SOURCE);
-    doc.place(0, Place::Float);
+    doc.place(0, Place::Float(None));
     let saved = doc.source();
     assert!(spaceman::config::Config::parse(&saved).is_ok());
     assert!(!saved.contains("workspace ="));
     assert!(saved.contains("# Bundle note."));
     assert!(saved.contains("# Action note."));
-    assert_eq!(doc.rules()[0].place, Place::Float);
+    assert_eq!(doc.rules()[0].place, Place::Float(None));
 
     // Settings / gaps / shortcut modifier updates also preserve comments above retained keys.
     let mut doc = Doc::parse(

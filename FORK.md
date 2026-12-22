@@ -18,6 +18,14 @@ Changes on `gabe/main` relative to [upstream `dev`](https://github.com/anomalyco
     unless a keypress or click intervenes. Simultaneous intentional activations can be missed.
   - For same-app windows, allow up to 400 ms for WindowServer to confirm a close during animation.
 
+## Window rules
+
+- `action = "auto"` bypasses `float_new_windows` for an app. Main windows tile while
+  recognized dialogs and utility windows float.
+- Add `workspace = "B"` to `auto`, `tile`, or `float` to set both behavior and destination
+  in one first-match rule. Add `windows = "all"` to send every matching new window there.
+- In Settings › Rules, drag an app to a workspace and right-click it to change behavior.
+
 ## Fullscreen Layout
 
 - `⌥⇧F` overrides `single_window_max_width` and `single_window_max_height` so even a lone

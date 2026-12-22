@@ -4,9 +4,7 @@
 use spaceman::WorkspaceId;
 use toml_edit::{Array, ArrayOfTables, InlineTable, Item, Table, TableLike, Value, value};
 
-use super::{
-    Doc, Place, push_inline_table, set_table_item, string, table_workspace, workspace_value,
-};
+use super::{Doc, push_inline_table, set_table_item, string, table_workspace, workspace_value};
 
 impl Doc {
     /// The display a workspace asks for in `[[workspaces]]` or `workspaces = [...]`, if it names one.
@@ -76,10 +74,7 @@ impl Doc {
         let mut extra: Vec<WorkspaceId> = self
             .rules()
             .into_iter()
-            .filter_map(|rule| match rule.place {
-                Place::Workspace(workspace) => Some(workspace),
-                Place::Float | Place::Pin | Place::Tile | Place::Ignore => None,
-            })
+            .filter_map(|rule| rule.place.home())
             .chain(WorkspaceId::all().filter(|workspace| {
                 self.monitor(*workspace).is_some() || self.launch(*workspace).is_some()
             }))
@@ -96,7 +91,7 @@ impl Doc {
     fn has_workspace_route(&self, workspace: WorkspaceId) -> bool {
         self.rules()
             .into_iter()
-            .any(|rule| rule.place == Place::Workspace(workspace))
+            .any(|rule| rule.place.home() == Some(workspace))
     }
 
     /// Sets the display a workspace asks for; `None` clears the override back to the default,

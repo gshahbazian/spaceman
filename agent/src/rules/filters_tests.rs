@@ -88,7 +88,7 @@ fn the_same_app_and_filter_moves_its_rule_instead_of_doubling_it() {
     let mut doc = Doc::parse("version = 1\n");
     doc.add_rule(SAFARI, Some("Work"), Place::Workspace(ws(1)));
     doc.add_rule(SAFARI, Some("work"), Place::Workspace(ws(4)));
-    doc.add_rule(SAFARI, None, Place::Float);
+    doc.add_rule(SAFARI, None, Place::Float(None));
     doc.add_rule(SAFARI, None, Place::Pin);
 
     let rules = doc.rules();
@@ -263,7 +263,7 @@ fn windows_key_stays_while_a_rule_routes_and_goes_when_it_stops() {
     let source = doc.source();
     assert!(source.contains("windows = \"all\""), "{source}");
     assert!(Config::parse(&source).is_ok());
-    doc.place(0, Place::Float);
+    doc.place(0, Place::Float(None));
     let source = doc.source();
     assert!(!source.contains("windows"), "{source}");
     assert!(Config::parse(&source).is_ok(), "{source}");
@@ -292,9 +292,9 @@ fn mixed_case_bundle_id_reuses_orders_and_edits_rules_in_place() {
     assert_eq!(doc.rules().len(), 2);
     assert_eq!(doc.rules()[0].place, Place::Workspace(ws(2)));
 
-    doc.set_app_place("COM.APPLE.SAFARI", Some(Place::Float));
+    doc.set_app_place("COM.APPLE.SAFARI", Some(Place::Float(None)));
     assert_eq!(doc.rules().len(), 2);
-    assert_eq!(doc.app_place("com.apple.Safari"), Some(Place::Float));
+    assert_eq!(doc.app_place("com.apple.Safari"), Some(Place::Float(None)));
 
     doc.set_app_place("com.apple.safari", None);
     assert_eq!(doc.rules().len(), 1);

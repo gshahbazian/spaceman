@@ -33,20 +33,22 @@ struct RuleRemovedOutput {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ActionArg {
-    Workspace(WorkspaceId),
+    Route,
+    Auto,
     Float,
     Pin,
     Tile,
     Ignore,
 }
 
-const ONE_ACTION: &str = "specify only one of --workspace, --float, --pin, --tile, or --ignore";
+const ONE_ACTION: &str = "specify only one of --auto, --float, --pin, --tile, or --ignore";
 
 struct AddOptions {
     app: Option<String>,
     title: Option<String>,
     title_contains: Option<String>,
     action: ActionArg,
+    workspace: Option<WorkspaceId>,
     /// `--windows first|all`, written as the route rule's `windows` key.
     windows: Option<RouteWindows>,
     position: Option<usize>,
@@ -145,6 +147,7 @@ fn parse_add_options(args: &[&str]) -> Result<AddOptions, String> {
     let mut title: Option<String> = None;
     let mut title_contains: Option<String> = None;
     let mut action: Option<ActionArg> = None;
+    let mut workspace = None;
     let mut position: Option<usize> = None;
     let mut windows: Option<RouteWindows> = None;
     let mut json = false;
@@ -198,48 +201,29 @@ fn parse_add_options(args: &[&str]) -> Result<AddOptions, String> {
                 title_contains = Some(value);
             }
             "--workspace" => {
-                if action.is_some() {
-                    return Err(ONE_ACTION.into());
+                if workspace.is_some() {
+                    return Err("--workspace specified more than once".into());
                 }
-                let value = next_value(flag, inline_value, &mut index)?;
-                let workspace = WorkspaceId::parse(&value)?;
-                action = Some(ActionArg::Workspace(workspace));
+                workspace = Some(WorkspaceId::parse(&next_value(
+                    flag,
+                    inline_value,
+                    &mut index,
+                )?)?);
             }
-            "--float" => {
+            "--auto" | "--float" | "--pin" | "--tile" | "--ignore" => {
                 if inline_value.is_some() {
-                    return Err("--float does not take a value".into());
+                    return Err(format!("{flag} does not take a value"));
                 }
                 if action.is_some() {
                     return Err(ONE_ACTION.into());
                 }
-                action = Some(ActionArg::Float);
-            }
-            "--pin" => {
-                if inline_value.is_some() {
-                    return Err("--pin does not take a value".into());
-                }
-                if action.is_some() {
-                    return Err(ONE_ACTION.into());
-                }
-                action = Some(ActionArg::Pin);
-            }
-            "--tile" => {
-                if inline_value.is_some() {
-                    return Err("--tile does not take a value".into());
-                }
-                if action.is_some() {
-                    return Err(ONE_ACTION.into());
-                }
-                action = Some(ActionArg::Tile);
-            }
-            "--ignore" => {
-                if inline_value.is_some() {
-                    return Err("--ignore does not take a value".into());
-                }
-                if action.is_some() {
-                    return Err(ONE_ACTION.into());
-                }
-                action = Some(ActionArg::Ignore);
+                action = Some(match flag {
+                    "--auto" => ActionArg::Auto,
+                    "--float" => ActionArg::Float,
+                    "--pin" => ActionArg::Pin,
+                    "--tile" => ActionArg::Tile,
+                    _ => ActionArg::Ignore,
+                });
             }
             "--windows" => {
                 if windows.is_some() {
@@ -278,15 +262,18 @@ fn parse_add_options(args: &[&str]) -> Result<AddOptions, String> {
     if app.is_none() && title.is_none() && title_contains.is_none() {
         return Err("rules add requires --app <bundle-id> (or --title <title>)".into());
     }
-    let Some(action) = action else {
+    let Some(action) = action.or(workspace.map(|_| ActionArg::Route)) else {
         return Err(
-            "rules add requires one of --workspace <ws>, --float, --pin, --tile, or --ignore"
+            "rules add requires one of --workspace <ws>, --auto, --float, --pin, --tile, or --ignore"
                 .into(),
         );
     };
 
-    if windows.is_some() && !matches!(action, ActionArg::Workspace(_)) {
-        return Err("--windows applies only to a route rule; add --workspace <ws>".into());
+    if workspace.is_some() && matches!(action, ActionArg::Pin | ActionArg::Ignore) {
+        return Err("--pin and --ignore cannot specify --workspace".into());
+    }
+    if windows.is_some() && workspace.is_none() {
+        return Err("--windows requires --workspace <ws>".into());
     }
 
     Ok(AddOptions {
@@ -294,6 +281,7 @@ fn parse_add_options(args: &[&str]) -> Result<AddOptions, String> {
         title,
         title_contains,
         action,
+        workspace,
         windows,
         position,
         json,
@@ -303,19 +291,20 @@ fn parse_add_options(args: &[&str]) -> Result<AddOptions, String> {
 fn run_add(args: &[&str], path_override: Option<&Path>) -> Result<String, String> {
     let options = parse_add_options(args)?;
     let path = resolve_config_path(path_override)?;
-    let (action, workspace) = match options.action {
-        ActionArg::Workspace(workspace) => ("route".to_owned(), Some(workspace)),
-        ActionArg::Float => ("float".to_owned(), None),
-        ActionArg::Pin => ("pin".to_owned(), None),
-        ActionArg::Tile => ("tile".to_owned(), None),
-        ActionArg::Ignore => ("ignore".to_owned(), None),
+    let action = match options.action {
+        ActionArg::Route => "route",
+        ActionArg::Auto => "auto",
+        ActionArg::Float => "float",
+        ActionArg::Pin => "pin",
+        ActionArg::Tile => "tile",
+        ActionArg::Ignore => "ignore",
     };
     let rule = RuleDoc {
         bundle_id: options.app,
         title: options.title,
         title_contains: options.title_contains,
-        action,
-        workspace,
+        action: action.to_owned(),
+        workspace: options.workspace,
         windows: options.windows,
     };
 

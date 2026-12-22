@@ -68,14 +68,14 @@ right = 0
 [[rules]]
 bundle_id = "com.example.Application" # optional ASCII case-insensitive match
 title = "Preferences"                 # optional exact match
-action = "float"                      # required: "float", "pin", "tile", "route", or "ignore"
+action = "float"                      # required: "auto", "float", "pin", "tile", "route", or "ignore"
 
 [[rules]]
 bundle_id = "com.apple.Safari"
 title_contains = "Work —"             # optional non-empty case-insensitive substring
 action = "route"
-workspace = 2                         # required for route; forbidden on other actions
-windows = "first"                     # optional, route only: "first" (default) or "all"
+workspace = 2                         # required for route, optional for auto, tile, float
+windows = "first"                     # optional with workspace: "first" (default) or "all"
 
 [[rules]]
 bundle_id = "com.apple.Stickies"
@@ -97,6 +97,8 @@ pop-up windows (such as Little Ardia or Arc's Little Arc), Chromium popup and ex
 windows, and movable non-resizable windows (see [Compatibility](compatibility.md)); all other
 eligible windows tile.
 
+- `auto` uses normal window classification even with `settings.float_new_windows = true`.
+  Main windows tile while recognized dialogs, fixed-size panels and built-in utilities float.
 - `float`: keeps the window's native size on its workspace (parking and restoring with switches)
   without tiling or resizing it.
 - `pin`: floats the window and keeps it visible across every workspace on its display. Switching
@@ -107,28 +109,36 @@ eligible windows tile.
   pop-out window, non-resizable window, or built-in floating utility (see
   [Compatibility](compatibility.md)). A window that refuses or resets its tile size moves to its
   tile's origin and keeps its own size there; `Option+Shift+Space` still floats it temporarily.
-- `route`: assigns a newly opened window to workspace `1`–`10` or named workspace `A`–`Z`. By
-  default (`windows = "first"`), a bundle-only `route` rule routes the app's first tiled window (a
-  startup splash that floats from the start does not consume it, while manually or rule-floating an
-  already-routed tile still counts) and leaves secondary windows on the active workspace. Title
-  matchers (`title` / `title_contains`) and `windows = "all"` (`spaceman rules add --app <id>
-  --workspace <ws> --windows all`) route every matching new window. Dialogs, popups, and
-  non-resizable windows stay floating on the routed workspace (parked if hidden). Existing slots are
-  never re-routed on native-tab replacement; a tab candidate appearing at an app's existing tile
-  waits up to 1 second for a tab switch to settle before `route` treats a detached tab (`Move Tab to
-  New Window`) as a new window.
+- `route` sets a workspace and leaves window behavior to the usual defaults, including
+  `float_new_windows`.
 - `ignore`: opts matching windows out of management completely (never tiled, owned, moved, or
   parked). Previously managed windows are released when next observed on screen, including after
   `Pause` restores them.
 
-In Settings › Rules, drag app icons between workspace cards and `Floating`, click `+` / `Add app`
-(adding a second rule for an app opens `Title contains…` without pre-filling live window titles and
-inserts it ahead of the app-wide rule), or right-click a rule to edit `Title contains…`, switch to
-`Float` or `Pin on all workspaces`, or remove it. `Floating by default` lists running built-in
-utility floats so you can override them with `Tile` or `Pin on all workspaces`.
+### Combining behavior and workspace
+
+Set `workspace` to `1`–`10` or `"A"`–`"Z"` on an `auto`, `tile`, or `float` rule. A separate
+rule for the same match would never run. The CLI accepts the same combinations, for example
+`spaceman rules add --app com.apple.Safari --auto --workspace B --windows all`.
+Omit the behavior flag for a plain `route` rule. Neither `pin` nor `ignore` takes a workspace.
+
+By default (`windows = "first"`), an app-wide rule sends the first window to its workspace.
+A floating splash does not consume the first tiled window's destination. A routed tile still
+counts after it starts floating. Later windows still follow the rule's behavior on the active
+workspace. Title matchers and `windows = "all"` send every matching new window to the destination.
+Existing slots keep their workspace on native-tab replacement. Spaceman waits up to 1 second
+for a tab switch to settle before treating a detached tab as a new window.
+
+In Settings › Rules, drag an app to a workspace or right-click it to choose `Auto · classify by
+window`, `Tile`, or `Float`. On a workspace, `Use global defaults` restores plain routing and
+`Route all new windows` toggles the scope of an app-wide rule. `Remove workspace` keeps the
+chosen behavior under `No fixed workspace`. From a workspace's `+` menu, choose an app with
+an unassigned behavior and click `Set workspace` to update its rule. Enter a new title filter
+instead to add a more specific rule ahead of the app-wide one. `Floating by default` lists
+running built-in utility floats you can override with `Tile` or `Pin on all workspaces`.
 
 Title matching runs live in memory; only your filter string is saved in `config.toml` (see
-[Security and Privacy](security-and-privacy.md)). Windows not matched by `route` or `ignore` may
+[Security and Privacy](security-and-privacy.md)). Windows without a destination or an `ignore` rule may
 recall a remembered workspace on startup or relaunch; see
 [Remembered Placements](#remembered-placements).
 
@@ -378,7 +388,7 @@ in four cases:
 - **Returning applications:** apps you manually moved to another workspace within 120 seconds of
   opening on the active workspace.
 
-`ignore` rules skip recall, and `route` rules always pick the workspace (while still restoring saved
+`ignore` rules skip recall, and explicit destinations take precedence (while still restoring saved
 split neighbors/weights or floating frames on that workspace). Eligible windows match remembered
 entries by exact `AXDocument` path, exact or fuzzy normalized title, frame within 8 px, size within
 8 px, and finally creation order. Apps that reopen windows at Spaceman's 1-pixel corner parking spot
@@ -423,7 +433,7 @@ siblings arrive (even out of order), floating apps leave no empty tile holes, an
 expire cleanly after 15 s without ever writing placeholders to `workspace-state.json` or
 `parked-windows.json`.
 
-Named workspaces `A`–`Z` are opt-in (enabled when referenced by a `route` rule or `[[workspaces]]`
+Named workspaces `A`–`Z` are opt-in (enabled when referenced by a window rule or `[[workspaces]]`
 entry, defaulting to `main`, and retained while persisted state still references them). Enabled
 letters register `Option+<letter>` and `Option+Shift+<letter>`, taking precedence over overlapping
 built-in letter chords.

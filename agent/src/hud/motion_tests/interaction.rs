@@ -89,7 +89,7 @@ fn secondary_clicking_an_app_icon_opens_its_rule_menu() {
         .resolve_popup(Some(menu::ID_TOGGLE_FLOAT))
         .unwrap();
     hud.step();
-    assert_eq!(sink.doc_place("com.test.web"), Some(Place::Float));
+    assert_eq!(sink.doc_place("com.test.web"), Some(Place::Float(None)));
     hud.play_until(HudTick::Leave);
     hud.play_until(HudTick::Gone);
 }

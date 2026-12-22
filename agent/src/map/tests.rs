@@ -39,7 +39,7 @@ fn hit_tests_tiles_and_the_float_box() {
     assert_eq!(grid.target_at(x + 50.0, y + 50.0), ws("M"));
     assert_eq!(
         grid.target_at(20.0, grid.box_top() + 10.0),
-        Some(Place::Float)
+        Some(Place::Float(None))
     );
     assert_eq!(grid.target_at(20.0, grid.height() + 100.0), None);
 }
@@ -465,7 +465,7 @@ fn built_in_floats_are_default_chips_and_take_a_tile_or_pin_override() {
     assert_eq!(chips(&ui), [(STICKIES, false), (CALCULATOR, false)]);
     assert_eq!(
         on_map(&ui, "com.apple.systempreferences"),
-        Some(Place::Float)
+        Some(Place::Float(None))
     );
     // A chip is not a rule: nothing about Stickies is in the file, and it floats anyway.
     assert_eq!(on_map(&ui, STICKIES), None);
@@ -482,7 +482,7 @@ fn built_in_floats_are_default_chips_and_take_a_tile_or_pin_override() {
     assert_eq!(with.height(), without.height());
 
     // Tile writes the override, and the chip says so, with Stickies running or not.
-    ui.set_default_float(STICKIES, Some(Place::Tile));
+    ui.set_default_float(STICKIES, Some(Place::Tile(None)));
     assert_eq!(ui.error, None);
     assert!(
         ui.doc
@@ -534,5 +534,30 @@ fn every_rules_scene_builds_at_both_widths_and_themes() {
                 assert_eq!(!layer.is_empty(), overlay, "{name}");
             }
         }
+    }
+}
+
+#[test]
+fn assigning_a_workspace_preserves_behavior_and_updates_one_rule() {
+    for place in [Place::Auto(None), Place::Tile(None), Place::Float(None)] {
+        let mut ui = rules_ui();
+        ui.doc = Doc::parse("version = 1\n");
+        ui.add_app(SAFARI, place);
+        ui.add_app(SAFARI, Place::Workspace(WorkspaceId::TWO));
+        ui.commit_filter();
+        assert!(ui.sheet.is_none());
+        assert_eq!(
+            ui.doc.app_place(SAFARI),
+            place.with_home(Some(WorkspaceId::TWO))
+        );
+        let rules = ui.doc.rules();
+        assert_eq!(rules.len(), 1);
+        ui.doc.toggle_all_windows(&rules[0]).unwrap();
+        spaceman::config::Config::parse(&ui.doc.source()).unwrap();
+        let updated = ui.doc.rules().remove(0);
+        assert!(updated.all_windows);
+        ui.doc.place_matching(&updated, place).unwrap();
+        assert!(!ui.doc.source().contains("windows ="));
+        spaceman::config::Config::parse(&ui.doc.source()).unwrap();
     }
 }

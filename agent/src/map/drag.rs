@@ -124,8 +124,14 @@ pub(super) fn drag_step(
                 return;
             };
             let current = drag.snapshot.place;
-            let unchanged = current == target
-                || (target == Place::Float && matches!(current, Place::Ignore | Place::Pin));
+            let target = current.with_home(target.home()).unwrap_or({
+                if matches!(current, Place::Ignore | Place::Pin) {
+                    current
+                } else {
+                    target
+                }
+            });
+            let unchanged = current == target;
             if unchanged {
                 ui.flush_pending_reload();
             } else {

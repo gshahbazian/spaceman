@@ -29,6 +29,22 @@ pub struct FilterDraft {
 }
 
 impl FilterDraft {
+    /// Adding an existing behavior to a workspace updates the rule in place.
+    fn assignment(&self, rule: &Rule) -> Option<(Place, &'static str)> {
+        if self.editing.is_some() {
+            return None;
+        }
+        let Place::Workspace(ws) = self.place else {
+            return None;
+        };
+        match rule.place {
+            Place::Auto(None) => Some((Place::Auto(Some(ws)), "Keep Auto")),
+            Place::Tile(None) => Some((Place::Tile(Some(ws)), "Keep Tile")),
+            Place::Float(None) => Some((Place::Float(Some(ws)), "Keep Float")),
+            _ => None,
+        }
+    }
+
     /// The rule that already answers for these windows. A second one could never match, so the
     /// sheet won't add it.
     fn taken(&self, doc: &Doc, filter: Option<&str>) -> Option<Rule> {
@@ -118,7 +134,11 @@ impl Ui {
             return;
         };
         let filter = typed(self).map(str::to_owned);
-        if draft.taken(&self.doc, filter.as_deref()).is_some() {
+        if let Some(rule) = draft.taken(&self.doc, filter.as_deref()) {
+            if let Some((place, _)) = draft.assignment(&rule) {
+                self.close_sheet();
+                self.try_edit(|doc| doc.place_matching(&rule, place));
+            }
             return;
         }
         self.sheet = None;
@@ -138,9 +158,10 @@ impl Ui {
 fn heading(name: &str, place: Place) -> String {
     match place {
         Place::Workspace(workspace) => format!("{name} on workspace {workspace}"),
-        Place::Float => format!("{name} floating"),
+        Place::Auto(_) => format!("{name} automatic"),
+        Place::Float(_) => format!("{name} floating"),
         Place::Pin => format!("{name} pinned"),
-        Place::Tile => format!("{name} tiled"),
+        Place::Tile(_) => format!("{name} tiled"),
         Place::Ignore => format!("{name} ignored"),
     }
 }
@@ -152,7 +173,9 @@ pub fn sheet(ui: &Ui, draft: &FilterDraft, p: Paint, layer: &mut Vec<El>) {
         |app| app.name.clone(),
     );
     let filter = typed(ui);
-    let taken = draft.taken(&ui.doc, filter).is_some();
+    let existing = draft.taken(&ui.doc, filter);
+    let assignment = existing.as_ref().and_then(|rule| draft.assignment(rule));
+    let taken = existing.is_some() && assignment.is_none();
     // The row says what the rule covers as it stands.
     let covers = match (taken, filter.is_some()) {
         (true, false) => "Every window already has a rule",
@@ -172,10 +195,15 @@ pub fn sheet(ui: &Ui, draft: &FilterDraft, p: Paint, layer: &mut Vec<El>) {
         p,
         "title-contains",
         "Title contains",
-        Some((covers.to_owned(), p.muted())),
+        Some((
+            assignment.map_or(covers, |(_, label)| label).to_owned(),
+            p.muted(),
+        )),
         field,
     );
-    let confirm = if draft.editing.is_some() {
+    let confirm = if assignment.is_some() {
+        "Set workspace"
+    } else if draft.editing.is_some() {
         "Save"
     } else {
         "Add"

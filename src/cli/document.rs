@@ -656,7 +656,8 @@ pub(crate) fn format_rule_summary(rule: &RuleDoc) -> String {
     }
     let target = match (rule.action.as_str(), rule.workspace) {
         ("route", Some(workspace)) => format!("workspace {workspace}"),
-        (action, _) => action.to_owned(),
+        (action, Some(workspace)) => format!("{action} on workspace {workspace}"),
+        (action, None) => action.to_owned(),
     };
     if let Some(windows) = rule.windows {
         return format!(

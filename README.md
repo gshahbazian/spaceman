@@ -117,6 +117,19 @@ action = "route"
 workspace = 3
 ```
 
+If you float new windows by default, use `auto` for apps whose main windows should tile
+while recognized dialogs and utilities float. In Settings › Rules, right-click an app to
+choose its behavior and drag it to a workspace to set its destination. For example, to
+send every new Safari window to workspace B, add this rule before broader matches.
+
+```toml
+[[rules]]
+bundle_id = "com.apple.Safari"
+action = "auto"
+workspace = "B"
+windows = "all"
+```
+
 For equal-width single-character workspace labels, set `menu_bar_font = "Menlo-Regular"` under
 `[settings]`. With the Focus border Lab enabled, set `focus_border_width = 3` in the same section
 for a thicker ring and `focus_border_color = "#FFFFFF"` for pure white. See

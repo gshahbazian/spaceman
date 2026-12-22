@@ -150,6 +150,9 @@ fn rules_add_tile_writes_a_tile_rule() {
         &["--tile", "--float"][..],
         &["--ignore", "--tile"],
         &["--tile=yes"],
+        &["--pin", "--workspace", "2"],
+        &["--workspace", "2", "--ignore"],
+        &["--auto", "--tile"],
     ] {
         let mut args = vec!["rules", "add", "--app", "com.example.App"];
         args.extend_from_slice(conflicting);
@@ -166,7 +169,7 @@ fn rules_add_tile_writes_a_tile_rule() {
             "2"
         ])
         .exit_code,
-        1
+        0
     );
 }
 
@@ -293,4 +296,28 @@ fn rules_remove_matches_bundle_id_ascii_case_insensitively() {
         serde_json::from_str(removed.stdout.as_deref().unwrap()).expect("valid json output");
     assert_eq!(parsed["removed"][0]["bundle_id"], "com.apple.Safari");
     assert_eq!(parsed["remaining"], 0);
+}
+
+#[test]
+fn auto_with_a_named_workspace_round_trips() {
+    let temp = TempConfig::new("auto");
+    let result = temp.run(&[
+        "rules",
+        "add",
+        "--app",
+        "com.example.App",
+        "--workspace",
+        "B",
+        "--auto",
+        "--windows",
+        "all",
+        "--json",
+    ]);
+    assert_eq!(result.exit_code, 0);
+    let json: Value = serde_json::from_str(&result.stdout.unwrap()).unwrap();
+    assert_eq!(json["rule"]["action"], "auto");
+    let config = Config::parse(&temp.read()).unwrap();
+    let patch = config.patch("com.example.App", &sample_window(None));
+    assert_eq!(patch.home.unwrap().to_string(), "B");
+    assert!(temp.read().contains("windows = \"all\""));
 }

@@ -18,13 +18,45 @@ const EMPTY: &str = "# Spaceman configuration.\nversion = 1\n";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Place {
     Workspace(WorkspaceId),
-    Float,
+    Float(Option<WorkspaceId>),
+    Auto(Option<WorkspaceId>),
     /// Floating, and shown on every workspace.
     Pin,
     /// Tiled even when the window looks like a dialog.
-    Tile,
+    Tile(Option<WorkspaceId>),
     /// Never tiled, moved or parked.
     Ignore,
+}
+
+impl Place {
+    pub fn home(self) -> Option<WorkspaceId> {
+        match self {
+            Self::Workspace(ws) => Some(ws),
+            Self::Auto(home) | Self::Tile(home) | Self::Float(home) => home,
+            Self::Pin | Self::Ignore => None,
+        }
+    }
+
+    /// A drag changes only the workspace when the behavior supports one.
+    pub fn with_home(self, home: Option<WorkspaceId>) -> Option<Self> {
+        match self {
+            Self::Auto(_) => Some(Self::Auto(home)),
+            Self::Tile(_) => Some(Self::Tile(home)),
+            Self::Float(_) => Some(Self::Float(home)),
+            _ => home.map(Self::Workspace),
+        }
+    }
+
+    fn action(self) -> &'static str {
+        match self {
+            Self::Workspace(_) => "route",
+            Self::Auto(_) => "auto",
+            Self::Tile(_) => "tile",
+            Self::Float(_) => "float",
+            Self::Pin => "pin",
+            Self::Ignore => "ignore",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,6 +68,7 @@ pub struct Rule {
     /// A case-insensitive title substring the rule requires, as written in config.toml.
     pub title_contains: Option<String>,
     pub place: Place,
+    pub all_windows: bool,
 }
 
 impl Rule {
@@ -225,19 +258,30 @@ impl Doc {
 
     /// Sends rule `index`'s windows to `place`.
     pub fn place(&mut self, index: usize, place: Place) {
-        match self.doc.get_mut("rules") {
-            Some(Item::ArrayOfTables(rules)) => {
-                if let Some(table) = rules.get_mut(index) {
-                    set_place(table, place);
-                }
-            }
-            Some(Item::Value(Value::Array(rules))) => {
-                if let Some(table) = rules.get_mut(index).and_then(Value::as_inline_table_mut) {
-                    set_place(table, place);
-                }
-            }
-            _ => {}
+        if let Some(table) = self.rule_table_mut(index) {
+            set_place(table, place);
         }
+    }
+
+    fn rule_table_mut(&mut self, index: usize) -> Option<&mut dyn TableLike> {
+        match self.doc.get_mut("rules")? {
+            Item::ArrayOfTables(rules) => Some(rules.get_mut(index)?),
+            Item::Value(Value::Array(rules)) => Some(rules.get_mut(index)?.as_inline_table_mut()?),
+            _ => None,
+        }
+    }
+
+    pub fn toggle_all_windows(&mut self, expected: &Rule) -> Result<(), String> {
+        let table = self
+            .resolve_rule_index(expected)
+            .and_then(|index| self.rule_table_mut(index))
+            .ok_or("Rule changed externally")?;
+        set_table_item(
+            table,
+            "windows",
+            value(if expected.all_windows { "first" } else { "all" }),
+        );
+        Ok(())
     }
 
     /// Moves the rule matching `expected` to `place`, or reports a conflict if an
@@ -269,6 +313,7 @@ impl Doc {
                 && rule.title == expected.title
                 && rule.title_contains == expected.title_contains
                 && rule.place == expected.place
+                && rule.all_windows == expected.all_windows
         };
         if rules.get(expected.index).is_some_and(same_rule) {
             return Some(expected.index);
@@ -417,12 +462,14 @@ impl Doc {
 }
 
 fn read_rule(index: usize, table: &dyn TableLike) -> Option<Rule> {
+    let home = table_workspace(table);
     let place = match table.get("action").and_then(Item::as_str)? {
-        "float" => Place::Float,
+        "float" => Place::Float(home),
+        "auto" => Place::Auto(home),
         "pin" => Place::Pin,
-        "tile" => Place::Tile,
+        "tile" => Place::Tile(home),
         "ignore" => Place::Ignore,
-        "route" => Place::Workspace(workspace(table.get("workspace")?)?),
+        "route" => Place::Workspace(home?),
         _ => return None,
     };
     Some(Rule {
@@ -431,6 +478,7 @@ fn read_rule(index: usize, table: &dyn TableLike) -> Option<Rule> {
         title: string(table, "title"),
         title_contains: string(table, "title_contains"),
         place,
+        all_windows: table.get("windows").and_then(Item::as_str) == Some("all"),
     })
 }
 
@@ -489,23 +537,12 @@ fn workspace_value(workspace: WorkspaceId) -> Item {
 }
 
 fn set_place(table: &mut dyn TableLike, place: Place) {
-    match place {
-        Place::Workspace(workspace) => {
-            set_table_item(table, "action", value("route"));
-            set_table_item(table, "workspace", workspace_value(workspace));
-        }
-        Place::Float | Place::Pin | Place::Tile | Place::Ignore => {
-            let action = match place {
-                Place::Float => "float",
-                Place::Pin => "pin",
-                Place::Tile => "tile",
-                _ => "ignore",
-            };
-            set_table_item(table, "action", value(action));
-            table.remove("workspace");
-            // `windows` belongs to route rules only; the parser rejects it anywhere else.
-            table.remove("windows");
-        }
+    set_table_item(table, "action", value(place.action()));
+    if let Some(home) = place.home() {
+        set_table_item(table, "workspace", workspace_value(home));
+    } else {
+        table.remove("workspace");
+        table.remove("windows");
     }
 }
 

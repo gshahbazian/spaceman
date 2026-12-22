@@ -55,7 +55,7 @@ workspace = 7
 }
 
 #[test]
-fn tile_rule_parses_and_rejects_a_workspace() {
+fn tile_rule_with_or_without_a_workspace() {
     let config = Config::parse(
         "version = 1\n[[rules]]\nbundle_id = 'com.apple.systempreferences'\naction = 'tile'",
     )
@@ -68,13 +68,16 @@ fn tile_rule_parses_and_rejects_a_workspace() {
         config.patch("com.example.Other", &window(None)),
         DispositionPatch::NONE
     );
+    let routed = Config::parse(
+        "version = 1\n[[rules]]\nbundle_id = 'com.example.x'\naction = 'tile'\nworkspace = 2",
+    )
+    .unwrap();
     assert_eq!(
-        Config::parse(
-            "version = 1\n[[rules]]\nbundle_id = 'com.example.x'\naction = 'tile'\nworkspace = 2"
-        )
-        .err()
-        .as_deref(),
-        Some("tile rule cannot specify workspace")
+        routed.bundle_patch("com.example.x"),
+        DispositionPatch {
+            management: Some(Management::Tile),
+            home: Some(WorkspaceId::TWO),
+        }
     );
 }
 

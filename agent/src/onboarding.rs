@@ -602,8 +602,12 @@ fn arrange_and_start(ui: &mut Ui, launch_at_login: bool) {
         .unwrap_or_default();
     let unsaved: Vec<(String, Place)> = floats
         .into_iter()
-        .map(|bundle_id| (bundle_id, Place::Float))
-        .chain(tiles.into_iter().map(|bundle_id| (bundle_id, Place::Tile)))
+        .map(|bundle_id| (bundle_id, Place::Float(None)))
+        .chain(
+            tiles
+                .into_iter()
+                .map(|bundle_id| (bundle_id, Place::Tile(None))),
+        )
         .filter(|(bundle_id, place)| !placed_by_rule(ui, bundle_id, *place))
         .collect();
     if !unsaved.is_empty() {

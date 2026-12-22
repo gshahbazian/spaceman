@@ -410,7 +410,10 @@ fn app_context_menu_names_route_rules_always_open_and_keeps_pin_for_the_pin_acti
     );
     assert!(default_menu.find(menu::ID_CLEAR_ROUTE).is_none());
     let pick = |item, current| menu::resolve_app_menu_pick(item, ws2, current, false);
-    assert_eq!(pick(menu::ID_TOGGLE_FLOAT, None), Some(Some(Place::Float)));
+    assert_eq!(
+        pick(menu::ID_TOGGLE_FLOAT, None),
+        Some(Some(Place::Float(None)))
+    );
     // "Pin" writes the pin action, never a route.
     assert_eq!(pick(menu::ID_TOGGLE_PIN, None), Some(Some(Place::Pin)));
     assert_eq!(
@@ -438,9 +441,12 @@ fn app_context_menu_names_route_rules_always_open_and_keeps_pin_for_the_pin_acti
     }
 
     // Floating by rule: Tile removes the rule.
-    let float_menu = menu::build_app_menu("Safari", ws2, Some(Place::Float), false);
+    let float_menu = menu::build_app_menu("Safari", ws2, Some(Place::Float(None)), false);
     assert_eq!(title(&float_menu, menu::ID_TOGGLE_FLOAT), "Tile Safari");
-    assert_eq!(pick(menu::ID_TOGGLE_FLOAT, Some(Place::Float)), Some(None));
+    assert_eq!(
+        pick(menu::ID_TOGGLE_FLOAT, Some(Place::Float(None))),
+        Some(None)
+    );
 
     // Pinned: Unpin leaves it floating, Tile removes the rule.
     let pinned_menu = menu::build_app_menu("Safari", ws2, Some(Place::Pin), false);
@@ -448,7 +454,7 @@ fn app_context_menu_names_route_rules_always_open_and_keeps_pin_for_the_pin_acti
     assert_eq!(title(&pinned_menu, menu::ID_TOGGLE_FLOAT), "Tile Safari");
     assert_eq!(
         pick(menu::ID_TOGGLE_PIN, Some(Place::Pin)),
-        Some(Some(Place::Float))
+        Some(Some(Place::Float(None)))
     );
     assert_eq!(pick(menu::ID_TOGGLE_FLOAT, Some(Place::Pin)), Some(None));
 
@@ -491,16 +497,22 @@ fn app_context_menu_respects_the_built_in_float_defaults() {
 
     // It floats with no rule, so the menu offers Tile, and Tile writes the override.
     assert_eq!(title(None), "Tile Stickies");
-    assert_eq!(pick(menu::ID_TOGGLE_FLOAT, None), Some(Some(Place::Tile)));
+    assert_eq!(
+        pick(menu::ID_TOGGLE_FLOAT, None),
+        Some(Some(Place::Tile(None)))
+    );
     // Tiled by that override: Float takes the rule away again instead of adding one.
-    assert_eq!(title(Some(Place::Tile)), "Float Stickies");
-    assert_eq!(pick(menu::ID_TOGGLE_FLOAT, Some(Place::Tile)), Some(None));
+    assert_eq!(title(Some(Place::Tile(None))), "Float Stickies");
+    assert_eq!(
+        pick(menu::ID_TOGGLE_FLOAT, Some(Place::Tile(None))),
+        Some(None)
+    );
     // Pinned, then unpinned: back to the built-in float, with no rule left behind.
     assert_eq!(pick(menu::ID_TOGGLE_PIN, None), Some(Some(Place::Pin)));
     assert_eq!(pick(menu::ID_TOGGLE_PIN, Some(Place::Pin)), Some(None));
     assert_eq!(
         pick(menu::ID_TOGGLE_FLOAT, Some(Place::Pin)),
-        Some(Some(Place::Tile))
+        Some(Some(Place::Tile(None)))
     );
 
     // The picks write rules Spaceman's own parser reads back the same way.
@@ -514,7 +526,7 @@ fn app_context_menu_respects_the_built_in_float_defaults() {
     spaceman::config::Config::parse(&doc.source()).unwrap();
     doc.set_app_place(
         stickies,
-        pick(menu::ID_TOGGLE_PIN, Some(Place::Tile)).unwrap(),
+        pick(menu::ID_TOGGLE_PIN, Some(Place::Tile(None))).unwrap(),
     );
     assert!(
         doc.source().contains("action = \"pin\""),

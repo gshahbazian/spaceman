@@ -1,5 +1,5 @@
 //! Rules as a workspace map: a tile per workspace showing the apps whose new windows open there,
-//! the apps that float below, and under those the running apps Spaceman floats with no rule.
+//! rules without a fixed workspace below, and under those the running apps Spaceman floats with no rule.
 //! Rules are optional: without one a window opens on the workspace in view and can move to any
 //! other. Dragging an app to another tile, or to the float box, rewrites its rule. An app can
 //! have several rules, each for the windows a title filter picks out (`filter`). Everything sits
@@ -82,6 +82,11 @@ pub(crate) const SCENES: &[Scene] = &[
         ui.edit(|doc| doc.add_rule(filter::SAFARI, None, Place::Workspace(WorkspaceId::FOUR)));
         filter::fixture_sheet(ui, "");
     }),
+    ("rules-assign", |ui| {
+        fixture(ui);
+        ui.edit(|doc| doc.add_rule(filter::SAFARI, None, Place::Auto(None)));
+        filter::fixture_sheet(ui, "");
+    }),
     // A built-in float's choices, beside one a rule tiles.
     ("rules-default", |ui| {
         fixture(ui);
@@ -130,17 +135,19 @@ impl Layout {
         let mut routed = vec![Vec::new(); tiles.len()];
         let mut floating = Vec::new();
         for rule in rules {
-            match rule.place {
-                Place::Workspace(workspace) => {
-                    if let Some(index) = tiles.iter().position(|tile| *tile == workspace) {
-                        routed[index].push(rule);
-                    }
+            if let Some(home) = rule.place.home() {
+                if let Some(index) = tiles.iter().position(|tile| *tile == home) {
+                    routed[index].push(rule);
                 }
-                Place::Float | Place::Pin | Place::Ignore => floating.push(rule),
-                // Tiling is the default, so a tile rule has no place on the map, except the
-                // one that tiles a built-in float: that shows on its default chip.
-                // `spaceman rules` and config.toml edit the others.
-                Place::Tile => {}
+            } else if !(rule.place == Place::Tile(None)
+                && rule.app_wide()
+                && defaults.iter().any(|item| {
+                    rule.bundle_id
+                        .as_deref()
+                        .is_some_and(|id| spaceman::config::same_bundle_id(id, item.bundle_id))
+                }))
+            {
+                floating.push(rule);
             }
         }
         Layout {
@@ -259,7 +266,7 @@ impl DropGrid {
         let top = self.float_head_top();
         ((0.0..=self.width).contains(&x)
             && (top..=self.box_top() + self.box_h() + GAP).contains(&y))
-        .then_some(Place::Float)
+        .then_some(Place::Float(None))
     }
 }
 
@@ -305,8 +312,11 @@ pub fn pane(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
     map = map
         .child(heading(
             "float-heading",
-            "Floating",
-            None,
+            "No fixed workspace",
+            Some(controls::caption(
+                p,
+                "Right-click a rule to change its behavior",
+            )),
             layout.grid.float_head_top(),
         ))
         .child(view.float_box(layer));
@@ -397,7 +407,7 @@ impl MapView<'_> {
     fn float_box(self, layer: &mut Vec<El>) -> El {
         let c = &self.p.k.c;
         let top = self.layout.grid.box_top();
-        let target = self.target == Some(Place::Float);
+        let target = self.target == Some(Place::Float(None));
         let mut area = el()
             .key("float-box")
             .w(self.layout.grid.width)
@@ -435,6 +445,9 @@ impl MapView<'_> {
             .child(self.app_icon(rule, CHIP_ICON))
             .child(
                 text(match rule.place {
+                    Place::Tile(_) => format!("{name} · tile"),
+                    Place::Auto(_) => format!("{name} · auto"),
+                    Place::Float(_) => format!("{name} · float"),
                     Place::Ignore => format!("{name} · ignored"),
                     Place::Pin => format!("{name} · pinned"),
                     _ => name,
@@ -463,14 +476,14 @@ impl MapView<'_> {
             .press(c.pressed)
             .focusable(true)
             .focus_ring(2.0, -2.0, c.border_focus)
-            .on_press(|ui: &mut Ui| ui.open_add_menu(Place::Float))
+            .on_press(|ui: &mut Ui| ui.open_add_menu(Place::Float(None)))
             .child(rune::icon(&rune_theme_opencode::icons::PLUS, 14.0).color(c.icon_muted))
             .child(
                 text("Add app")
                     .font(self.p.row_title())
                     .color(self.p.muted()),
             );
-        self.add_menu("add-float-menu", trigger, Place::Float, layer)
+        self.add_menu("add-float-menu", trigger, Place::Float(None), layer)
     }
 
     /// A tile's Add, shown while the pointer is over the tile or its menu is open.
@@ -495,7 +508,7 @@ impl MapView<'_> {
         };
         let key = match place {
             Place::Workspace(workspace) => format!("add-{workspace}-menu"),
-            Place::Float | Place::Pin | Place::Tile | Place::Ignore => "add-menu".into(),
+            _ => "add-menu".into(),
         };
         self.add_menu(&key, trigger, place, layer)
     }
@@ -584,16 +597,42 @@ impl MapView<'_> {
                         .on_select(move |ui: &mut Ui| ui.edit_filter(&editing)),
                 );
             }
-            let other = if rule.place == Place::Float {
-                ("Pin on all workspaces", Place::Pin)
-            } else {
-                ("Float", Place::Float)
-            };
-            let expected = rule.clone();
-            menu = menu.item(MenuItem::new(other.0).on_select(move |ui: &mut Ui| {
-                ui.menu = None;
-                ui.try_edit(|doc| doc.place_matching(&expected, other.1));
-            }));
+            let home = rule.place.home();
+            let choices = [
+                ("Use global defaults", home.map(Place::Workspace)),
+                ("Auto · classify by window", Some(Place::Auto(home))),
+                ("Tile", Some(Place::Tile(home))),
+                ("Float", Some(Place::Float(home))),
+                (
+                    "Pin on all workspaces",
+                    home.is_none().then_some(Place::Pin),
+                ),
+                (
+                    "Remove workspace",
+                    home.and_then(|_| rule.place.with_home(None)),
+                ),
+            ];
+            for (label, place) in choices {
+                let Some(place) = place else { continue };
+                let expected = rule.clone();
+                menu = menu.item(MenuItem::new(label).checked(place == rule.place).on_select(
+                    move |ui: &mut Ui| {
+                        ui.menu = None;
+                        ui.try_edit(|doc| doc.place_matching(&expected, place));
+                    },
+                ));
+            }
+            if home.is_some() && rule.app_wide() {
+                let expected = rule.clone();
+                menu = menu.item(
+                    MenuItem::new("Route all new windows")
+                        .checked(rule.all_windows)
+                        .on_select(move |ui: &mut Ui| {
+                            ui.menu = None;
+                            ui.try_edit(|doc| doc.toggle_all_windows(&expected));
+                        }),
+                );
+            }
             let expected = rule.clone();
             menu = menu.item(MenuItem::new("Remove rule").on_select(move |ui: &mut Ui| {
                 ui.menu = None;

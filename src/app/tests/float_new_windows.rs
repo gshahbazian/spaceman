@@ -581,3 +581,87 @@ fn non_resizable_splash_does_not_consume_route_or_launch_for_main_default_float(
 }
 
 mod edge_cases;
+
+#[test]
+fn workspace_and_behavior_are_independent_with_global_floating() {
+    for (action, bundle, resizable, tiled) in [
+        ("auto", "com.example.App", true, true),
+        ("auto", "com.example.App", false, false),
+        ("auto", "com.apple.Stickies", true, false),
+        ("tile", "com.example.App", false, true),
+        ("float", "com.example.App", true, false),
+        ("route", "com.example.App", true, false),
+    ] {
+        let win = app_window(1, 10);
+        let mut window = obs(&win, frame(1));
+        window.resizable = resizable;
+        let mut backend = FakeBackend::default();
+        backend.frames.insert(win.clone(), window.frame);
+        backend.observation = Some(crate::NativeObservation {
+            cycle: 1,
+            mouse_down: false,
+            applications: vec![complete_app(win.app.clone(), bundle, None, vec![window])],
+        });
+        let mut rt = runtime(backend);
+        rt.config = float_default_config(&format!(
+            r#"
+[[rules]]
+bundle_id = "{bundle}"
+action = "{action}"
+workspace = 2
+"#
+        ));
+        rt.cycle(outputs(), &AtomicBool::new(false)).unwrap();
+        let home = if tiled {
+            rt.workspaces.workspace_of(&win)
+        } else {
+            rt.workspaces.floating_workspace_of(&win)
+        };
+        assert_eq!(
+            home,
+            Some(WorkspaceId::TWO),
+            "{action} {bundle} resizable={resizable}"
+        );
+    }
+}
+
+#[test]
+fn auto_classifies_main_window_and_panel_of_the_same_app() {
+    for (destination, home) in [
+        ("", WorkspaceId::ONE),
+        ("workspace = 2\nwindows = \"all\"", WorkspaceId::TWO),
+    ] {
+        let main = app_window(1, 10);
+        let panel = app_window(1, 11);
+        let mut utility = obs(&panel, frame(2));
+        utility.resizable = false;
+        let mut backend = FakeBackend::default();
+        backend.frames.insert(main.clone(), frame(1));
+        backend.frames.insert(panel.clone(), frame(2));
+        backend.observation = Some(crate::NativeObservation {
+            cycle: 1,
+            mouse_down: false,
+            applications: vec![complete_app(
+                main.app.clone(),
+                "com.example.App",
+                None,
+                vec![obs(&main, frame(1)), utility],
+            )],
+        });
+        let mut rt = runtime(backend);
+        rt.config = float_default_config(&format!(
+            r#"
+[[rules]]
+bundle_id = "com.example.App"
+action = "auto"
+{destination}
+[[rules]]
+bundle_id = "com.example.App"
+action = "tile"
+"#
+        ));
+        rt.cycle(outputs(), &AtomicBool::new(false)).unwrap();
+        assert_eq!(rt.workspaces.workspace_of(&main), Some(home));
+        assert_eq!(rt.workspaces.floating_workspace_of(&panel), Some(home));
+    }
+}

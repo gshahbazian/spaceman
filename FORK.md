@@ -38,6 +38,9 @@ Changes on `gabe/main` relative to [upstream `dev`](https://github.com/anomalyco
   focused window. It tracks the window ID to handle overlapping windows with identical frames.
   - Stays aligned at the menu bar. Uses a 16 pt corner radius to match macOS windows.
   - Adapts each bottom corner to rounded displays when SkyLight reports the display radii.
+  - Stays steady during trackpad swipes, as does `labs.dim_inactive_displays`. Upstream clears
+    both on every possible desktop swipe, so they blink during slow HUD pans. They now hide only
+    once macOS reports a Space change, up to about a second into a native desktop swipe.
   - `focus_border_width` accepts 1–8 pt (default 2). `focus_border_color` accepts `#RRGGBB`
     (default follows the theme). Neither changes window gaps.
 - **Menu bar labels** — Set `menu_bar_font` to an installed PostScript name such as

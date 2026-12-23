@@ -62,7 +62,8 @@ pub use presenter::{
     WriteOutcome,
 };
 pub use spaces::{
-    last_active_space_change, last_mission_control, last_space_gesture, take_active_space_changed,
+    SpaceSignal, last_active_space_change, last_mission_control, last_space_gesture,
+    take_space_signal,
 };
 pub use swipes::{SwipeEvent, SwipeMonitor};
 pub use tabs::{TabDetachResult, detach_tab, window_has_multiple_tabs};

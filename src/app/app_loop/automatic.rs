@@ -28,23 +28,8 @@ impl MainThreadAgent {
                 self.cancelled.store(true, Ordering::Release);
             }
         }
-        if macos::take_active_space_changed() {
-            // A desktop or fullscreen slide, or fingers that may be swiping
-            // to another desktop (#513): a background cycle under way would
-            // lay out both Spaces' windows together, so stop it, and retile
-            // once the slide settles (#334).
-            self.last_activity = Instant::now();
-            self.set_drag_outline(None);
-            self.clear_ghost_displays();
-            self.clear_focus_cues();
-            if self.worker.is_interruptible_busy() {
-                self.cancelled.store(true, Ordering::Release);
-            }
-            let settled = Instant::now() + SPACE_TRANSITION_SETTLE;
-            self.observation_recheck = Some(
-                self.observation_recheck
-                    .map_or(settled, |recheck| recheck.min(settled)),
-            );
+        if let Some(signal) = macos::take_space_signal() {
+            self.hold_for_space_signal(signal);
         }
         let activation_ready = self
             .activation_refresh_at
@@ -215,6 +200,29 @@ impl MainThreadAgent {
                 self.observation_recheck = None;
             }
         }
+    }
+
+    /// A desktop or fullscreen slide, or fingers that may be swiping to another
+    /// desktop (#513): a background cycle under way would lay out both Spaces'
+    /// windows together, so stop it, and retile once the slide settles (#334).
+    pub(super) fn hold_for_space_signal(&mut self, signal: macos::SpaceSignal) {
+        self.last_activity = Instant::now();
+        self.set_drag_outline(None);
+        self.clear_ghost_displays();
+        // Fingers repeat their signal while they stay down, and Spaceman's own
+        // workspace swipe raises it too. Clearing the cues for each one blinks
+        // them against the retiles that publish them again.
+        if signal == macos::SpaceSignal::Changed {
+            self.clear_focus_cues();
+        }
+        if self.worker.is_interruptible_busy() {
+            self.cancelled.store(true, Ordering::Release);
+        }
+        let settled = Instant::now() + SPACE_TRANSITION_SETTLE;
+        self.observation_recheck = Some(
+            self.observation_recheck
+                .map_or(settled, |recheck| recheck.min(settled)),
+        );
     }
 
     /// Dispatches the front pending user input to the worker if it is idle and not held by a

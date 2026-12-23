@@ -947,6 +947,49 @@ mod tests {
     }
 
     #[test]
+    fn a_trackpad_slide_holds_layout_without_hiding_focus_cues_but_a_space_change_hides_them() {
+        let (mut agent, _actions_tx, _results_tx, _commands_rx) = test_agent();
+        agent.automatic = true;
+        agent.focus_border = true;
+        agent.dim_inactive_displays = true;
+        let frame = crate::Rect {
+            x: 0,
+            y: 0,
+            width: 800,
+            height: 600,
+        };
+        let cues = UiFocusCues {
+            border: Some(UiFocusBorder {
+                window_id: 1,
+                stroke_width: 2,
+                color: None,
+                display_id: "main".into(),
+                screen: frame,
+                frame,
+            }),
+            dimmed_displays: vec!["side".into()],
+        };
+        agent.latest_focus_cues = cues.clone();
+        agent.sync_focus_cues();
+        assert_eq!(agent.bridge.take_news().focus_cues, Some(cues.clone()));
+
+        // Fingers held on the trackpad repeat the signal every half second.
+        for _ in 0..3 {
+            agent.observation_recheck = None;
+            agent.hold_for_space_signal(macos::SpaceSignal::Gesture);
+            assert!(agent.observation_recheck.is_some());
+            assert_eq!(agent.bridge.take_news().focus_cues, None);
+        }
+        assert_eq!(agent.published_focus_cues, cues);
+
+        agent.hold_for_space_signal(macos::SpaceSignal::Changed);
+        assert_eq!(
+            agent.bridge.take_news().focus_cues,
+            Some(UiFocusCues::default())
+        );
+    }
+
+    #[test]
     fn ghost_displays_deduplicate_steady_state_schedule_expiry_and_clear_on_pause_or_untrusted() {
         let (mut agent, _actions_tx, results_tx, _commands_rx) = test_agent();
         agent.automatic = true;

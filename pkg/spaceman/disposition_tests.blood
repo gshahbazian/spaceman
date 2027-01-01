@@ -3,6 +3,7 @@ namespace spaceman
 test "DispositionPatch.over is associative with none as identity" {
     let managements: Vec<Option<Management>> = [
         .None,
+        .Some(.Auto),
         .Some(.Tile),
         .Some(.Float),
         .Some(.Pin),

@@ -69,6 +69,28 @@ static BOOL sm_has_any_rule(SmSettingsModel *m, NSString *bundle) {
     return NO;
 }
 
+NSString *sm_settings_rule_behavior(uint8_t action) {
+    switch (action) {
+        case SM_SETTINGS_RULE_AUTO:
+            return @"Auto";
+        case SM_SETTINGS_RULE_TILE:
+            return @"Tile";
+        case SM_SETTINGS_RULE_FLOAT:
+            return @"Float";
+        case SM_SETTINGS_RULE_PIN:
+            return @"Pinned";
+        case SM_SETTINGS_RULE_IGNORE:
+            return @"Ignored";
+        default:
+            return nil;
+    }
+}
+
+/* Whether a behavior stands on its own, so a workspace can be added to or taken from it. */
+static BOOL sm_rule_workspace_optional(uint8_t action) {
+    return action == SM_SETTINGS_RULE_AUTO || action == SM_SETTINGS_RULE_TILE || action == SM_SETTINGS_RULE_FLOAT;
+}
+
 /* `m` must be the snapshot `rule` came from, so Blood's revision check catches edits that
  * raced a `config.toml` change. */
 static BOOL sm_emit_update_rule(SmSettingsModel *m, SmSettingsRule *rule, uint8_t action, uint8_t ws) {
@@ -77,21 +99,49 @@ static BOOL sm_emit_update_rule(SmSettingsModel *m, SmSettingsRule *rule, uint8_
     return sm_settings_buf_send(&b) ? YES : NO;
 }
 
+/* Moving a rule changes only its workspace when the behavior supports one. */
+BOOL sm_settings_rules_assign_workspace(SmSettingsModel *model, SmSettingsRule *rule, uint8_t workspace) {
+    uint8_t action = sm_rule_workspace_optional(rule.action) ? rule.action : (uint8_t)SM_SETTINGS_RULE_ROUTE;
+    return sm_emit_update_rule(model, rule, action, workspace);
+}
+
 static BOOL sm_emit_add_rule(NSString *bundle, NSString *title_contains, uint8_t action, uint8_t ws) {
     SmBuf b;
     sm_settings_build_add_rule(&b, bundle, title_contains, action, ws);
     return sm_settings_buf_send(&b) ? YES : NO;
 }
 
-static BOOL sm_emit_remove_rule(SmSettingsModel *m, SmSettingsRule *rule) {
+static BOOL sm_emit_rule_command(uint8_t command, SmSettingsModel *m, SmSettingsRule *rule) {
     SmBuf b;
-    sm_settings_build_remove_rule(&b, rule.index, m.rulesRevision);
+    sm_settings_build_rule_command(&b, command, rule.index, m.rulesRevision);
     return sm_settings_buf_send(&b) ? YES : NO;
 }
 
 static NSString *sm_trimmed(NSString *value) {
     NSString *t = [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return t != nil ? t : @"";
+}
+
+/* The rule other than `rule` that already covers exactly these windows, or nil. */
+static SmSettingsRule *sm_rule_covering(
+    SmSettingsModel *model, SmSettingsRule *rule, NSString *bundle_id, NSString *needle
+) {
+    for (SmSettingsRule *other in model.rules) {
+        if ((rule != nil && other.index == rule.index) || other.bundleId.length == 0) {
+            continue;
+        }
+        if ([other.bundleId caseInsensitiveCompare:bundle_id] != NSOrderedSame || other.exactTitle.length > 0) {
+            continue;
+        }
+        if (needle.length == 0) {
+            if (other.titleContains.length == 0) {
+                return other;
+            }
+        } else if (other.titleContains.length > 0 && [other.titleContains caseInsensitiveCompare:needle] == NSOrderedSame) {
+            return other;
+        }
+    }
+    return nil;
 }
 
 BOOL sm_settings_rules_duplicate(SmSettingsModel *model, SmSettingsRule *rule, NSString *bundle_id, NSString *value) {
@@ -103,22 +153,18 @@ BOOL sm_settings_rules_duplicate(SmSettingsModel *model, SmSettingsRule *rule, N
     if (needle.length == 0 && rule != nil && rule.titleContains.length == 0) {
         return NO;
     }
-    for (SmSettingsRule *other in model.rules) {
-        if ((rule != nil && other.index == rule.index) || other.bundleId.length == 0) {
-            continue;
-        }
-        if ([other.bundleId caseInsensitiveCompare:bundle_id] != NSOrderedSame || other.exactTitle.length > 0) {
-            continue;
-        }
-        if (needle.length == 0) {
-            if (other.titleContains.length == 0) {
-                return YES;
-            }
-        } else if (other.titleContains.length > 0 && [other.titleContains caseInsensitiveCompare:needle] == NSOrderedSame) {
-            return YES;
-        }
+    return sm_rule_covering(model, rule, bundle_id, needle) != nil;
+}
+
+SmSettingsRule *sm_settings_rules_assignable(SmSettingsModel *model, NSString *bundle_id, NSString *value) {
+    if (bundle_id.length == 0) {
+        return nil;
     }
-    return NO;
+    SmSettingsRule *rule = sm_rule_covering(model, nil, bundle_id, sm_trimmed(value));
+    if (rule == nil || rule.workspace != 0u || !sm_rule_workspace_optional(rule.action)) {
+        return nil;
+    }
+    return rule;
 }
 
 static BOOL sm_settings_rules_build_commit_filter(
@@ -324,6 +370,20 @@ static void sm_draw_rule_icon(
 /* Menus                                                                     */
 /* ------------------------------------------------------------------------- */
 
+/* One behavior choice. It keeps the rule's workspace and is checked while it applies. */
+static NSMenuItem *sm_rule_behavior_item(
+    SmSettingsPaneView *v, SmSettingsModel *m, SmSettingsRule *rule, NSString *title, uint8_t action
+) {
+    NSMenuItem *item = sm_settings_menu_item(title, ^(SmSettingsPaneView *pv) {
+        SM_SETTINGS_UNUSED(pv);
+        if (action != rule.action) {
+            (void)sm_emit_update_rule(m, rule, action, rule.workspace);
+        }
+    }, v);
+    item.state = action == rule.action ? NSControlStateValueOn : NSControlStateValueOff;
+    return item;
+}
+
 /* Every action pairs `rule` with `m`, the snapshot it came from (never a newer model). */
 static NSMenu *sm_build_rule_menu(SmSettingsPaneView *v, SmSettingsModel *m, SmSettingsRule *rule) {
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Rule"];
@@ -334,26 +394,27 @@ static NSMenu *sm_build_rule_menu(SmSettingsPaneView *v, SmSettingsModel *m, SmS
             [pv.root openFilterForRule:rule];
         }, v)];
     }
-    if (rule.action == SM_SETTINGS_RULE_FLOAT) {
-        [menu addItem:sm_settings_menu_item(@"Pin on all workspaces", ^(SmSettingsPaneView *pv) {
-            SM_SETTINGS_UNUSED(pv);
-            (void)sm_emit_update_rule(m, rule, (uint8_t)SM_SETTINGS_RULE_PIN, 0u);
-        }, v)];
-    } else {
-        [menu addItem:sm_settings_menu_item(@"Float", ^(SmSettingsPaneView *pv) {
-            SM_SETTINGS_UNUSED(pv);
-            (void)sm_emit_update_rule(m, rule, (uint8_t)SM_SETTINGS_RULE_FLOAT, 0u);
-        }, v)];
+    [menu addItem:[NSMenuItem separatorItem]];
+    BOOL routed = rule.workspace != 0u;
+    if (routed) {
+        [menu addItem:sm_rule_behavior_item(v, m, rule, @"Use global defaults", (uint8_t)SM_SETTINGS_RULE_ROUTE)];
     }
+    [menu addItem:sm_rule_behavior_item(v, m, rule, @"Auto · classify by window", (uint8_t)SM_SETTINGS_RULE_AUTO)];
+    [menu addItem:sm_rule_behavior_item(v, m, rule, @"Tile", (uint8_t)SM_SETTINGS_RULE_TILE)];
+    [menu addItem:sm_rule_behavior_item(v, m, rule, @"Float", (uint8_t)SM_SETTINGS_RULE_FLOAT)];
+    if (!routed) {
+        [menu addItem:sm_rule_behavior_item(v, m, rule, @"Pin on all workspaces", (uint8_t)SM_SETTINGS_RULE_PIN)];
+    }
+    [menu addItem:[NSMenuItem separatorItem]];
     NSMenu *sub = [[NSMenu alloc] initWithTitle:@"Move to workspace"];
     for (SmSettingsWorkspace *ws in m.workspaces) {
-        if (rule.action == SM_SETTINGS_RULE_ROUTE && ws.raw == rule.workspace) {
+        if (ws.raw == rule.workspace) {
             continue;
         }
         uint8_t raw = ws.raw;
         [sub addItem:sm_settings_menu_item([NSString stringWithFormat:@"Workspace %@", ws.label], ^(SmSettingsPaneView *pv) {
             SM_SETTINGS_UNUSED(pv);
-            (void)sm_emit_update_rule(m, rule, (uint8_t)SM_SETTINGS_RULE_ROUTE, raw);
+            (void)sm_settings_rules_assign_workspace(m, rule, raw);
         }, v)];
     }
     if (sub.numberOfItems > 0) {
@@ -361,10 +422,24 @@ static NSMenu *sm_build_rule_menu(SmSettingsPaneView *v, SmSettingsModel *m, SmS
         moveItem.submenu = sub;
         [menu addItem:moveItem];
     }
+    if (routed && sm_rule_workspace_optional(rule.action)) {
+        [menu addItem:sm_settings_menu_item(@"Remove workspace", ^(SmSettingsPaneView *pv) {
+            SM_SETTINGS_UNUSED(pv);
+            (void)sm_emit_update_rule(m, rule, rule.action, 0u);
+        }, v)];
+    }
+    if (routed && !sm_rule_is_filtered(rule)) {
+        NSMenuItem *every = sm_settings_menu_item(@"Route all new windows", ^(SmSettingsPaneView *pv) {
+            SM_SETTINGS_UNUSED(pv);
+            (void)sm_emit_rule_command((uint8_t)SM_SETTINGS_CMD_TOGGLE_RULE_WINDOWS, m, rule);
+        }, v);
+        every.state = rule.everyWindow ? NSControlStateValueOn : NSControlStateValueOff;
+        [menu addItem:every];
+    }
     [menu addItem:[NSMenuItem separatorItem]];
     [menu addItem:sm_settings_menu_item(@"Remove rule", ^(SmSettingsPaneView *pv) {
         SM_SETTINGS_UNUSED(pv);
-        (void)sm_emit_remove_rule(m, rule);
+        (void)sm_emit_rule_command((uint8_t)SM_SETTINGS_CMD_REMOVE_RULE, m, rule);
     }, v)];
     return menu;
 }
@@ -499,14 +574,16 @@ static SmSettingsDragBlock sm_rule_drag_block(SmSettingsModel *model, SmSettings
             return;
         }
         if (target == SM_SETTINGS_DROP_FLOATING) {
-            /* Only routed rules become floating; Pin / Ignore / Tile chips dropped back on
-             * their own card stay as they are. */
-            if (current.action == SM_SETTINGS_RULE_ROUTE) {
-                (void)sm_emit_update_rule(m, current, (uint8_t)SM_SETTINGS_RULE_FLOAT, 0u);
+            /* Dropping a rule here clears its workspace. A plain route has no other behavior,
+             * so it floats; chips dropped back on their own card stay as they are. */
+            if (current.workspace != 0u) {
+                uint8_t action = sm_rule_workspace_optional(current.action)
+                    ? current.action : (uint8_t)SM_SETTINGS_RULE_FLOAT;
+                (void)sm_emit_update_rule(m, current, action, 0u);
             }
         } else if (target > 0 && target <= (NSInteger)SM_WORKSPACE_MAX) {
-            if (current.action != SM_SETTINGS_RULE_ROUTE || current.workspace != (uint8_t)target) {
-                (void)sm_emit_update_rule(m, current, (uint8_t)SM_SETTINGS_RULE_ROUTE, (uint8_t)target);
+            if (current.workspace != (uint8_t)target) {
+                (void)sm_settings_rules_assign_workspace(m, current, (uint8_t)target);
             }
         }
     };
@@ -618,7 +695,7 @@ static void sm_build_workspace_map(SmSettingsPaneView *v) {
         v.dropRects[@(raw)] = [NSValue valueWithRect:tile];
         NSMutableArray<SmSettingsRule *> *routed = [[NSMutableArray alloc] init];
         for (SmSettingsRule *rule in m.rules) {
-            if (rule.action == SM_SETTINGS_RULE_ROUTE && rule.workspace == raw) {
+            if (rule.workspace == raw) {
                 [routed addObject:rule];
             }
         }
@@ -726,20 +803,9 @@ static void sm_build_workspace_map(SmSettingsPaneView *v) {
     sm_b_end_plain(v);
 }
 
-static NSString *sm_rule_tag(SmSettingsRule *rule) {
-    switch (rule.action) {
-        case SM_SETTINGS_RULE_PIN:
-            return @"Pinned";
-        case SM_SETTINGS_RULE_IGNORE:
-            return @"Ignored";
-        default:
-            return nil;
-    }
-}
-
 /* Secondary chip text: the action tag plus the title matcher that tells rules apart. */
 static NSString *sm_chip_tag(SmSettingsRule *rule) {
-    NSString *tag = sm_rule_tag(rule);
+    NSString *tag = sm_settings_rule_behavior(rule.action);
     if (rule.bundleId.length > 0) {
         NSString *matcher = nil;
         if (rule.exactTitle.length > 0) {
@@ -796,19 +862,32 @@ static void sm_draw_rule_chip(
     }
 }
 
+/* An app-wide Tile override of a default-float app shows in the Floating by default card. */
+static BOOL sm_is_default_float_tile(SmSettingsModel *m, SmSettingsRule *rule) {
+    if (rule.action != SM_SETTINGS_RULE_TILE || rule.bundleId.length == 0 || sm_rule_is_filtered(rule)) {
+        return NO;
+    }
+    for (SmSettingsDefaultFloat *entry in m.defaultFloats) {
+        if ([entry.bundleId caseInsensitiveCompare:rule.bundleId] == NSOrderedSame) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 static void sm_build_floating_card(SmSettingsPaneView *v) {
     SmSettingsModel *m = v.model;
     NSMutableArray<SmSettingsRule *> *chips = [[NSMutableArray alloc] init];
     for (SmSettingsRule *rule in m.rules) {
-        /* Tiling is the default, so tile rules stay off the map; an app-wide Tile override
-         * for a default-float app shows in the Floating by default card below. */
-        if (rule.action == SM_SETTINGS_RULE_ROUTE || rule.action == SM_SETTINGS_RULE_TILE) {
+        if (rule.workspace != 0u || sm_is_default_float_tile(m, rule)) {
             continue;
         }
         [chips addObject:rule];
     }
 
-    CGFloat top = sm_b_begin_card(v, @"Floating");
+    NSString *title = @"No fixed workspace";
+    CGFloat top = sm_b_begin_card(v, title);
+    sm_b_section_caption(v, top, title, @"Right-click a rule to change its behavior");
     CGFloat innerX = v.columnX + SM_RULES_ZONE_PAD;
     CGFloat innerW = v.columnW - SM_RULES_ZONE_PAD * 2.0;
     NSFont *nameFont = sm_settings_font(12.0, NSFontWeightMedium);

@@ -2729,13 +2729,19 @@ test "native settings decode rejects semantic, utf8, cap, and activity-flag viol
             mut counts,
         ) == SM_ERR_INVALID
 
-        // Route with ws_raw == 0 and non-Route (Float) with ws_raw == 1.
+        // Route needs a workspace, Float may have one, and Pin cannot.
         assert TestNative.test_settings_decode(
             native_with_byte(open_bytes, offsets.route_ws_at, 0u8),
             mut counts,
         ) == SM_ERR_INVALID
+        let float_on_one = native_with_byte(open_bytes, offsets.float_ws_at, 1u8)
+        assert TestNative.test_settings_decode(float_on_one, mut counts) == SM_OK
         assert TestNative.test_settings_decode(
-            native_with_byte(open_bytes, offsets.float_ws_at, 1u8),
+            native_with_byte(open_bytes, offsets.float_ws_at, 107u8),
+            mut counts,
+        ) == SM_ERR_INVALID
+        assert TestNative.test_settings_decode(
+            native_with_byte(float_on_one, offsets.float_ws_at - 1u64, SM_SETTINGS_RULE_PIN),
             mut counts,
         ) == SM_ERR_INVALID
 

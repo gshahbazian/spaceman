@@ -602,16 +602,6 @@ pub fn Hud.Flow.dismiss(mut flow: Hud.Flow) {
 // Per-app context menu (`agent/src/hud/menu.rs` + `rules::Place`)
 // ---------------------------------------------------------------------------
 
-/// Where an app-wide `config.toml` rule sends an app's windows.
-@derive(Copy, Eq, Ord, Hash, Show)
-pub enum Hud.Place {
-    Workspace { workspace: spaceman.WorkspaceId }
-    Float
-    Pin
-    Tile
-    Ignore
-}
-
 /// Whether an app floats by Spaceman's built-in default (`spaceman.floats_by_default`).
 @derive(Copy, Eq, Ord, Hash, Show)
 pub enum Hud.DefaultPlacement {
@@ -673,14 +663,28 @@ pub struct Hud.Menu {
     pub items: Vec<Hud.MenuItem>
 }
 
+priv fn Hud.Menu.home_of(current: Option<spaceman.RuleAction>) -> Option<spaceman.WorkspaceId> {
+    match current {
+        .Some(rule) => rule.workspace()
+        .None => .None
+    }
+}
+
+priv fn Hud.Menu.without_home(current: Option<spaceman.RuleAction>) -> Option<spaceman.RuleAction> {
+    match current {
+        .Some(rule) => rule.with_workspace(.None)
+        .None => .None
+    }
+}
+
 priv fn Hud.Menu.floats(
-    current: Option<Hud.Place>,
+    current: Option<spaceman.RuleAction>,
     default_mode: Hud.DefaultPlacement,
 ) -> bool {
     match current {
         .Some(.Float) | .Some(.Pin) => true
         .Some(.Tile) | .Some(.Ignore) => false
-        .Some(.Workspace) | .None => default_mode is .Floating
+        .Some(.Route | .Auto) | .None => default_mode is .Floating
     }
 }
 
@@ -688,7 +692,7 @@ priv fn Hud.Menu.floats(
 pub fn Hud.Menu.build(
     app_name: str,
     workspace: spaceman.WorkspaceId,
-    current: Option<Hud.Place>,
+    current: Option<spaceman.RuleAction>,
     default_mode: Hud.DefaultPlacement,
 ) -> Hud.Menu {
     let items = Vec.with_capacity<Hud.MenuItem>(5)
@@ -725,13 +729,14 @@ pub fn Hud.Menu.build(
     items.push(.Separator)
     let home = workspace.canonical()
     let home_label = home.to_str()
+    let current_home = Hud.Menu.home_of(current)
     items.push(.Action {
         action: .ToggleRoute
-        checked: current == .Some(.Workspace(home))
+        checked: current_home == .Some(home)
         title: "Always open $app_name on Workspace $home_label"
         sf_symbol: "arrow.down.right.square"
     })
-    if current is .Some(.Workspace(other)) && other != home {
+    if current_home is .Some(other) && other != home {
         let other_label = other.to_str()
         items.push(.Action {
             action: .ClearRoute
@@ -743,23 +748,28 @@ pub fn Hud.Menu.build(
     Hud.Menu { items }
 }
 
-/// Resolves a picked `Hud.MenuAction` into the new `Hud.Place` (`.None` removes the app's rule).
+/// Resolves a picked `Hud.MenuAction` into the app's new rule (`.None` removes the app's rule).
 pub fn Hud.Menu.resolve(
     action: Hud.MenuAction,
     workspace: spaceman.WorkspaceId,
-    current: Option<Hud.Place>,
+    current: Option<spaceman.RuleAction>,
     default_mode: Hud.DefaultPlacement,
-) -> Option<Hud.Place> {
+) -> Option<spaceman.RuleAction> {
     let home = workspace.canonical()
     let is_default_float = default_mode is .Floating
-    let floating: Option<Hud.Place> = if is_default_float { .None } else { .Some(.Float) }
+    let floating: Option<spaceman.RuleAction> = if is_default_float { .None } else { .Some(.Float {}) }
+    let current_home = Hud.Menu.home_of(current)
     match action {
         .ToggleFloat => {
-            if Hud.Menu.floats(current, default_mode) {
-                if is_default_float { .Some(.Tile) } else { .None }
-            } else {
-                floating
+            let floats = Hud.Menu.floats(current, default_mode)
+            if current_home.is_some() {
+                return if floats {
+                    .Some(.Tile { workspace: current_home })
+                } else {
+                    .Some(.Float { workspace: current_home })
+                }
             }
+            if !floats { floating } else if is_default_float { .Some(.Tile {}) } else { .None }
         }
         .TogglePin => {
             if current == .Some(.Pin) {
@@ -769,13 +779,15 @@ pub fn Hud.Menu.resolve(
             }
         }
         .ToggleRoute => {
-            if current == .Some(.Workspace(home)) {
-                .None
-            } else {
-                .Some(.Workspace(home))
+            if current_home == .Some(home) {
+                return Hud.Menu.without_home(current)
+            }
+            match current {
+                .Some(rule) => rule.with_workspace(.Some(home))
+                .None => .Some(.Route { workspace: home })
             }
         }
-        .ClearRoute => .None
+        .ClearRoute => Hud.Menu.without_home(current)
     }
 }
 

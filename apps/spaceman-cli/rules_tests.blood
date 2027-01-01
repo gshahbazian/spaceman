@@ -126,6 +126,10 @@ test "rules_add_tile_writes_a_tile_rule" {
             ["add", "--app", "com.example.App", "--tile", "--float"],
             ["add", "--app", "com.example.App", "--ignore", "--tile"],
             ["add", "--app", "com.example.App", "--tile=yes"],
+            ["add", "--app", "com.example.App", "--pin", "--workspace", "2"],
+            ["add", "--app", "com.example.App", "--workspace", "2", "--ignore"],
+            ["add", "--app", "com.example.App", "--auto", "--tile"],
+            ["add", "--app", "com.example.App", "--auto", "--windows", "all"],
         ]
         for args in conflicting_cases {
             assert run_command_at(path, "rules", args)?.exit_code == 1
@@ -134,7 +138,26 @@ test "rules_add_tile_writes_a_tile_rule" {
             path,
             "rules",
             ["add", "--app", "com.example.App", "--tile", "--workspace", "2"],
-        )?.exit_code == 1
+        )?.stdout == .Some("added rule 2: bundle_id=com.example.App -> tile on workspace 2")
+    }
+}
+
+test "auto with a named workspace round trips" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.with_prefix("spaceman-cli-rules-auto")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = std.path.join(tmp.path(), "cfg")
+        let path = std.path.join(dir, "config.toml")
+        let args: Vec<str> = [
+            "add", "--app", "com.example.App", "--workspace", "B", "--auto", "--windows", "all", "--json",
+        ]
+        let added = parse_stdout_json(run_command_at(path, "rules", args)?)?
+        assert added.get("rule")?.get("action")?.as_str() == .Some("auto")
+        let source = read_test_config(path)?
+        let patch = spaceman.config.Config.parse(source)?
+            .patch("com.example.App", sample_observed_window(.None))
+        assert patch.home == .Some(spaceman.WorkspaceId.named('B')?)
+        assert source.contains("windows = \"all\"")
     }
 }
 

@@ -301,13 +301,16 @@ SM_SETTINGS_HIDDEN SmSettingsModel *sm_settings_decode(const uint8_t *payload, s
         rule.bundleId = sm_read_opt_nsstring_ok(&r, &ok);
         rule.exactTitle = sm_read_opt_nsstring_ok(&r, &ok);
         rule.titleContains = sm_read_opt_nsstring_ok(&r, &ok);
-        rule.action = sm_settings_read_max(&r, &ok, (uint8_t)SM_SETTINGS_RULE_IGNORE);
+        rule.action = sm_settings_read_max(&r, &ok, (uint8_t)SM_SETTINGS_RULE_AUTO);
         rule.workspace = sm_read_u8_ok(&r, &ok);
-        if (rule.action == SM_SETTINGS_RULE_ROUTE) {
-            if (rule.workspace < 1u || rule.workspace > SM_WORKSPACE_MAX) {
-                ok = false;
-            }
-        } else if (rule.workspace != SM_WORKSPACE_NONE) {
+        if (rule.workspace > SM_WORKSPACE_MAX) {
+            ok = false;
+        }
+        if (rule.action == SM_SETTINGS_RULE_ROUTE && rule.workspace == SM_WORKSPACE_NONE) {
+            ok = false;
+        }
+        if ((rule.action == SM_SETTINGS_RULE_PIN || rule.action == SM_SETTINGS_RULE_IGNORE)
+            && rule.workspace != SM_WORKSPACE_NONE) {
             ok = false;
         }
         rule.everyWindow = sm_settings_read_bool(&r, &ok);
@@ -512,6 +515,11 @@ void sm_settings_build_record_shortcut(
     sm_settings_buf_put_nsstring(b, chars != nil ? chars : @"");
 }
 
+/* Pinned and ignored windows never open on a fixed workspace. */
+static uint8_t sm_rule_action_workspace(uint8_t action, uint8_t ws) {
+    return action == SM_SETTINGS_RULE_PIN || action == SM_SETTINGS_RULE_IGNORE ? 0u : ws;
+}
+
 void sm_settings_build_add_rule(
     SmBuf *b, NSString *bundle, NSString *title_contains, uint8_t action, uint8_t ws
 ) {
@@ -519,7 +527,7 @@ void sm_settings_build_add_rule(
     sm_settings_buf_put_nsstring(b, bundle);
     sm_settings_buf_put_opt_nsstring(b, title_contains);
     sm_buf_put_u8(b, action);
-    sm_buf_put_u8(b, action == SM_SETTINGS_RULE_ROUTE ? ws : 0u);
+    sm_buf_put_u8(b, sm_rule_action_workspace(action, ws));
 }
 
 void sm_settings_build_update_rule(
@@ -531,12 +539,12 @@ void sm_settings_build_update_rule(
     sm_buf_put_u64(b, revision);
     sm_settings_buf_put_opt_nsstring(b, title_contains);
     sm_buf_put_u8(b, action);
-    sm_buf_put_u8(b, action == SM_SETTINGS_RULE_ROUTE ? ws : 0u);
+    sm_buf_put_u8(b, sm_rule_action_workspace(action, ws));
     sm_buf_put_u8(b, keep_title);
 }
 
-void sm_settings_build_remove_rule(SmBuf *b, uint32_t index, uint64_t revision) {
-    sm_settings_buf_begin(b, (uint8_t)SM_SETTINGS_CMD_REMOVE_RULE);
+void sm_settings_build_rule_command(SmBuf *b, uint8_t command, uint32_t index, uint64_t revision) {
+    sm_settings_buf_begin(b, command);
     sm_buf_put_u32(b, index);
     sm_buf_put_u64(b, revision);
 }
@@ -882,11 +890,12 @@ SM_TEST_HOOK int32_t spaceman_mac_test_settings_emit_action(
                 }
                 break;
             }
-            case SM_SETTINGS_CMD_REMOVE_RULE: {
+            case SM_SETTINGS_CMD_REMOVE_RULE:
+            case SM_SETTINGS_CMD_TOGGLE_RULE_WINDOWS: {
                 uint32_t index = sm_read_u32_ok(&r, &ok);
                 uint64_t rev = sm_read_u64_ok(&r, &ok);
                 if (ok && sm_reader_remaining(&r) == 0u) {
-                    sm_settings_build_remove_rule(&b, index, rev);
+                    sm_settings_build_rule_command(&b, cmd, index, rev);
                     built = true;
                 }
                 break;

@@ -125,11 +125,17 @@ priv fn ConfigFuzz.pick_selector(mut tape: std.Tape) -> spaceman.DisplaySelector
 }
 
 priv fn ConfigFuzz.pick_action(mut tape: std.Tape) -> spaceman.RuleAction {
-    match tape.pick(5) {
-        0 => .Float
+    let workspace: Option<spaceman.WorkspaceId> = if tape.bool() {
+        .Some(ConfigFuzz.pick_workspace(mut tape))
+    } else {
+        .None
+    }
+    match tape.pick(6) {
+        0 => .Float { workspace }
         1 => .Pin
-        2 => .Tile
+        2 => .Tile { workspace }
         3 => .Ignore
+        4 => .Auto { workspace }
         _ => .Route { workspace: ConfigFuzz.pick_workspace(mut tape) }
     }
 }
@@ -183,7 +189,7 @@ priv fn ConfigFuzz.pick_modifier(mut tape: std.Tape) -> spaceman.Modifiers {
 
 priv fn ConfigFuzz.pick_edit(mut tape: std.Tape, source: str, rule_count: u64) -> Edit {
     let revision = source_revision(source)
-    match tape.pick(24) {
+    match tape.pick(25) {
         0 => .SetHud { state: ConfigFuzz.pick_toggle(mut tape) }
         1 => .SetHudMode { mode: CONFIG_FUZZ_HUD_MODES[tape.pick(3)] }
         2 => .SetHudPosition { position: if tape.bool() { .Bottom } else { .Top } }
@@ -271,6 +277,10 @@ priv fn ConfigFuzz.pick_edit(mut tape: std.Tape, source: str, rule_count: u64) -
                 _ => .Right
             }
         }
+        23 => .ToggleRuleWindows {
+            index: if rule_count == 0 { 0 } else { tape.pick(rule_count + 1) }
+            revision: if tape.pick(6) == 0 { revision ^ 1 } else { revision }
+        }
         _ => .ResetShortcuts
     }
 }
@@ -278,7 +288,7 @@ priv fn ConfigFuzz.pick_edit(mut tape: std.Tape, source: str, rule_count: u64) -
 priv fn ConfigFuzz.is_idempotent(edit: Edit) -> bool {
     match edit {
         .ToggleWorkspaceLaunch { bundle_id, .. } => bundle_id.is_none()
-        .UpdateRule | .RemoveRule => false
+        .UpdateRule | .RemoveRule | .ToggleRuleWindows => false
         _ => true
     }
 }
@@ -472,6 +482,12 @@ priv fn ConfigFuzz.check_postcondition(
             }
             false
         }
+        .ToggleRuleWindows { index, .. } => {
+            let .Ok(after_rules) = (try inspect_rules(after_source)) else { return false }
+            if index >= before_rules.len() || after_rules.len() != before_rules.len() { return false }
+            after_rules[index].action == before_rules[index].action
+                && after_rules[index].every_window != before_rules[index].every_window
+        }
         .RemoveRule => {
             let .Ok(after_rules) = (try inspect_rules(after_source)) else { return false }
             after_rules.len() + 1 == before_rules.len()
@@ -637,14 +653,7 @@ priv fn ConfigFuzz.window_with_title(title: Option<str>) -> spaceman.ObservedWin
 }
 
 priv fn ConfigFuzz.action_patch(action: spaceman.RuleAction) -> spaceman.DispositionPatch {
-    let disposition: spaceman.WindowDisposition = match action {
-        .Float => .Floating
-        .Pin => .Pinned
-        .Tile => .Tiled
-        .Ignore => .Ignored
-        .Route { workspace } => .Route(workspace)
-    }
-    spaceman.DispositionPatch.from_disposition(disposition)
+    spaceman.DispositionPatch.from_rule(action)
 }
 
 priv fn ConfigFuzz.rule_and_shortcut_trial(mut tape: std.Tape) -> bool {

@@ -498,6 +498,12 @@ priv fn handle_settings_action(
                 },
                 .None,
             )
+        .ToggleRuleWindows { index, revision } => apply_settings_config_edit(
+            state,
+            paths,
+            .ToggleRuleWindows { index: index.to_u64(), revision },
+            .None,
+        )
         .RemoveRule { index, revision } => apply_settings_config_edit(
             state,
             paths,

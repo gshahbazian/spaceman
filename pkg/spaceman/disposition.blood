@@ -4,6 +4,8 @@ namespace spaceman
 /// How a window is managed when a source decides it.
 @derive(Copy, Eq, Ord, Hash, Show)
 pub enum Management {
+    /// Built-in defaults and window traits decide, ahead of `settings.float_new_windows`.
+    Auto
     /// Tiled even when it looks like a dialog or non-resizable panel.
     Tile
     /// Native size, owned by one workspace: parks and restores with it.
@@ -61,6 +63,18 @@ pub fn DispositionPatch.from_disposition(disposition: WindowDisposition) -> Disp
     }
 }
 
+pub fn DispositionPatch.from_rule(action: RuleAction) -> DispositionPatch {
+    let management: Option<Management> = match action {
+        .Route => .None
+        .Auto => .Some(.Auto)
+        .Float => .Some(.Float)
+        .Pin => .Some(.Pin)
+        .Tile => .Some(.Tile)
+        .Ignore => .Some(.Ignore)
+    }
+    DispositionPatch { management, home: action.workspace() }
+}
+
 /// A fixed-size window that holds no tile floats. An already-tiled window keeps its tile while it
 /// briefly looks fixed-size (such as with an attached sheet).
 pub fn DispositionPatch.from_traits(traits: WindowTraits) -> DispositionPatch {
@@ -71,10 +85,12 @@ pub fn DispositionPatch.from_traits(traits: WindowTraits) -> DispositionPatch {
     }
 }
 
-/// `patch` wherever it decides, else `fallback`.
+/// `patch` wherever it decides, else `fallback`. `.Auto` yields to any fallback, and stays when
+/// there is none so `settings.float_new_windows` cannot apply.
 pub fn DispositionPatch.over(patch: DispositionPatch, fallback: DispositionPatch) -> DispositionPatch {
     DispositionPatch {
         management: match patch.management {
+            .Some(.Auto) => .Some(fallback.management ?? .Auto)
             .Some(value) => .Some(value)
             .None => fallback.management
         }

@@ -28,6 +28,7 @@ priv fn edit_variant_index(edit: spaceman.config.Edit) -> u64 {
         .SetShortcutOptionKey => 21
         .SetShortcut => 22
         .ResetShortcuts => 23
+        .ToggleRuleWindows => 24
     }
 }
 
@@ -56,7 +57,7 @@ priv fn assert_edit_round_trips(
     edited
 }
 
-test "all 24 spaceman.config.Edit variants round-trip through spaceman.config.Document" {
+test "all 25 spaceman.config.Edit variants round-trip through spaceman.config.Document" {
     let base = "version = 1\n"
     let ws_two = spaceman.WorkspaceId.two()
     let ws_d = spaceman.WorkspaceId.named('D')?
@@ -110,6 +111,15 @@ test "all 24 spaceman.config.Edit variants round-trip through spaceman.config.Do
         index: 0
         revision: updated.revision
     })?
+    let routed = assert_edit_round_trips(mut seen, base, .AddRule {
+        bundle_id: "com.example.Notes"
+        title_contains: .None
+        action: .Route { workspace: ws_two }
+    })?
+    let _ = assert_edit_round_trips(mut seen, routed.source, .ToggleRuleWindows {
+        index: 0
+        revision: routed.revision
+    })?
     let _ = assert_edit_round_trips(mut seen, base, .SetDefaultFloat {
         bundle_id: "com.apple.Stickies"
         mode: .Tile
@@ -127,5 +137,5 @@ test "all 24 spaceman.config.Edit variants round-trip through spaceman.config.Do
     })?
     let _ = assert_edit_round_trips(mut seen, bound.source, .ResetShortcuts)?
 
-    assert seen.len() == 24
+    assert seen.len() == 25
 }

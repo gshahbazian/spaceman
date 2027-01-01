@@ -42,55 +42,24 @@ priv fn ensure_config_file_exists(
     }
 }
 
-priv fn rule_action_to_hud_place(
-    action: spaceman.RuleAction,
-) -> spaceman.macos.Hud.Place {
-    match action {
-        .Route { workspace } => .Workspace { workspace }
-        .Float => .Float
-        .Pin => .Pin
-        .Tile => .Tile
-        .Ignore => .Ignore
-    }
-}
-
-priv fn hud_place_to_rule_action(
-    place: spaceman.macos.Hud.Place,
-) -> spaceman.RuleAction {
-    match place {
-        .Workspace { workspace } => .Route { workspace }
-        .Float => .Float
-        .Pin => .Pin
-        .Tile => .Tile
-        .Ignore => .Ignore
-    }
-}
-
 priv fn read_app_place_at(
     path: str,
     bundle_id: str,
-) -> Option<spaceman.macos.Hud.Place> needs { std.sys.Fs } {
+) -> Option<spaceman.RuleAction> needs { std.sys.Fs } {
     let .Ok(.Some(source)) = try spaceman.store.read_config_source_at(path) else {
         return .None
     }
-    match spaceman.config.read_app_wide_rule(source, bundle_id) {
-        .Some(action) => .Some(rule_action_to_hud_place(action))
-        .None => .None
-    }
+    spaceman.config.read_app_wide_rule(source, bundle_id)
 }
 
 priv fn save_app_place_at(
     path: str,
     bundle_id: str,
-    place: Option<spaceman.macos.Hud.Place>,
+    place: Option<spaceman.RuleAction>,
 ) -> spaceman.config.EditedConfig needs { std.sys.Fs } fails { spaceman.runtime.LoopHost.Error } {
-    let action: Option<spaceman.RuleAction> = match place {
-        .Some(value) => .Some(hud_place_to_rule_action(value))
-        .None => .None
-    }
     let edit = spaceman.config.Edit.SetAppWideRule {
         bundle_id: bundle_id.clone()
-        action
+        action: place
     }
     match try spaceman.store.apply_config_edit_at(path, edit) {
         .Ok(edited) => edited

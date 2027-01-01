@@ -432,6 +432,7 @@ pub enum SettingsWindow.Action {
         title_filter: spaceman.TitleFilterUpdate
         action: spaceman.RuleAction
     }
+    ToggleRuleWindows { index: u32, revision: u64 }
     RemoveRule { index: u32, revision: u64 }
     SetDefaultFloat { bundle_id: str, mode: spaceman.DefaultFloatMode }
     SetShortcutModifier { modifier: str }
@@ -532,28 +533,16 @@ priv fn settings_flags1(snapshot: SettingsWindow.Snapshot) -> u8 {
 }
 
 priv fn settings_write_rule_action(mut out: Vec<u8>, action: spaceman.RuleAction) {
-    match action {
-        .Route { workspace } => {
-            wire_write_u8(mut out, SM_SETTINGS_RULE_ROUTE)
-            wire_write_workspace(mut out, workspace)
-        }
-        .Float => {
-            wire_write_u8(mut out, SM_SETTINGS_RULE_FLOAT)
-            wire_write_u8(mut out, 0u8)
-        }
-        .Pin => {
-            wire_write_u8(mut out, SM_SETTINGS_RULE_PIN)
-            wire_write_u8(mut out, 0u8)
-        }
-        .Tile => {
-            wire_write_u8(mut out, SM_SETTINGS_RULE_TILE)
-            wire_write_u8(mut out, 0u8)
-        }
-        .Ignore => {
-            wire_write_u8(mut out, SM_SETTINGS_RULE_IGNORE)
-            wire_write_u8(mut out, 0u8)
-        }
+    let raw = match action {
+        .Route => SM_SETTINGS_RULE_ROUTE
+        .Auto => SM_SETTINGS_RULE_AUTO
+        .Float => SM_SETTINGS_RULE_FLOAT
+        .Pin => SM_SETTINGS_RULE_PIN
+        .Tile => SM_SETTINGS_RULE_TILE
+        .Ignore => SM_SETTINGS_RULE_IGNORE
     }
+    wire_write_u8(mut out, raw)
+    wire_write_optional_workspace(mut out, action.workspace())
 }
 
 priv fn settings_write_activity(mut out: Vec<u8>, activity: SettingsWindow.Activity) {
@@ -812,23 +801,30 @@ priv fn settings_decode_rule_action(
     raw_action: u8,
     ws_raw: u8,
 ) -> spaceman.RuleAction fails { Error } {
-    if raw_action == SM_SETTINGS_RULE_ROUTE {
+    let workspace: Option<spaceman.WorkspaceId> = if ws_raw == 0u8 {
+        .None
+    } else {
+        .Some(wire_decode_workspace(ws_raw)?)
+    }
+    let action: spaceman.RuleAction = if raw_action == SM_SETTINGS_RULE_ROUTE {
         .Route { workspace: wire_decode_workspace(ws_raw)? }
+    } else if raw_action == SM_SETTINGS_RULE_AUTO {
+        .Auto { workspace }
     } else if raw_action == SM_SETTINGS_RULE_FLOAT {
-        if ws_raw != 0u8 { fail Error.wire("non-zero workspace on float rule action") }
-        .Float
-    } else if raw_action == SM_SETTINGS_RULE_PIN {
-        if ws_raw != 0u8 { fail Error.wire("non-zero workspace on pin rule action") }
-        .Pin
+        .Float { workspace }
     } else if raw_action == SM_SETTINGS_RULE_TILE {
-        if ws_raw != 0u8 { fail Error.wire("non-zero workspace on tile rule action") }
-        .Tile
+        .Tile { workspace }
+    } else if raw_action == SM_SETTINGS_RULE_PIN {
+        .Pin
     } else if raw_action == SM_SETTINGS_RULE_IGNORE {
-        if ws_raw != 0u8 { fail Error.wire("non-zero workspace on ignore rule action") }
         .Ignore
     } else {
         fail Error.wire("unknown settings rule action $raw_action")
     }
+    if action.workspace() != workspace {
+        fail Error.wire("non-zero workspace on ${action.to_str()} rule action")
+    }
+    action
 }
 
 priv fn settings_decode_modifiers(raw: u8) -> spaceman.Modifiers fails { Error } {
@@ -974,6 +970,10 @@ priv fn settings_decode_action(payload: [u8]) -> SettingsWindow.Action fails { E
             .Set { value: title_contains }
         }
         .UpdateRule { index, revision, title_filter, action: rule_action }
+    } else if cmd == SM_SETTINGS_CMD_TOGGLE_RULE_WINDOWS {
+        let index = wire_read_u32(payload, mut cursor)?
+        let revision = wire_read_u64(payload, mut cursor)?
+        .ToggleRuleWindows { index, revision }
     } else if cmd == SM_SETTINGS_CMD_REMOVE_RULE {
         let index = wire_read_u32(payload, mut cursor)?
         let revision = wire_read_u64(payload, mut cursor)?

@@ -1038,3 +1038,37 @@ test "shortcut edits carry detached body comments onto replacement keys or past 
     assert attached.source.contains("# Unrelated binding.")
     assert !attached.source.contains("# Navigation actions.")
 }
+
+test "assigning a workspace keeps the behavior and edits one rule" {
+    let two = spaceman.WorkspaceId.two()
+    let behaviors: [spaceman.RuleAction; 3] = [.Auto, .Tile, .Float]
+    for behavior in behaviors {
+        let added = apply_edit("version = 1\n", .AddRule {
+            bundle_id: "com.apple.Safari"
+            title_contains: .None
+            action: behavior
+        })?
+        let on_two = behavior.with_workspace(.Some(two))
+        let routed = apply_edit(added.source, .SetAppWideRule {
+            bundle_id: "com.apple.Safari"
+            action: on_two
+        })?
+        let every = apply_edit(routed.source, .ToggleRuleWindows { index: 0, revision: routed.revision })?
+        let rules = inspect_rules(every.source)?
+        assert rules.len() == 1 && rules[0].every_window
+        assert on_two == .Some(rules[0].action)
+        let first = apply_edit(every.source, .ToggleRuleWindows { index: 0, revision: every.revision })?
+        assert !inspect_rules(first.source)?[0].every_window
+        let cleared = apply_edit(every.source, .UpdateRule {
+            index: 0
+            revision: every.revision
+            title_filter: .Keep
+            action: behavior
+        })?
+        assert !cleared.source.contains("windows =") && !cleared.source.contains("workspace =")
+        assert (try apply_edit(cleared.source, .ToggleRuleWindows {
+            index: 0
+            revision: cleared.revision
+        })).is_err()
+    }
+}

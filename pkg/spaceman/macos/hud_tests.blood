@@ -139,9 +139,9 @@ test "Hud.Menu build and resolve match oracle defaults and canonical workspaces"
     assert Hud.Menu.resolve(.TogglePin, ws2, .Some(.Pin), .Floating) == .None
 
     // Route canonicalizes pool workspace and shows clear-route when routed elsewhere.
-    assert Hud.Menu.resolve(.ToggleRoute, ws2_pool1, .None, .Tiled) == .Some(.Workspace(ws2))
-    assert Hud.Menu.resolve(.ToggleRoute, ws2_pool1, .Some(.Workspace(ws2)), .Tiled) == .None
-    let menu = Hud.Menu.build("Ghostty", ws2_pool1, .Some(.Workspace(ws3)), .Tiled)
+    assert Hud.Menu.resolve(.ToggleRoute, ws2_pool1, .None, .Tiled) == .Some(.Route(ws2))
+    assert Hud.Menu.resolve(.ToggleRoute, ws2_pool1, .Some(.Route(ws2)), .Tiled) == .None
+    let menu = Hud.Menu.build("Ghostty", ws2_pool1, .Some(.Route(ws3)), .Tiled)
     assert menu.items.len() == 5
     assert menu.items[2] is .Separator
     assert menu.items[4] is .Action { action: .ClearRoute, checked: true, .. }
@@ -455,7 +455,7 @@ test "hud: app context menu names route rules always open and keeps pin for the 
     assert HudParitySuite.find_item(default_menu, .ClearRoute) is .None
     assert Hud.Menu.resolve(.ToggleFloat, ws2, .None, .Tiled) == .Some(.Float)
     assert Hud.Menu.resolve(.TogglePin, ws2, .None, .Tiled) == .Some(.Pin)
-    assert Hud.Menu.resolve(.ToggleRoute, ws2, .None, .Tiled) == .Some(.Workspace(ws2))
+    assert Hud.Menu.resolve(.ToggleRoute, ws2, .None, .Tiled) == .Some(.Route(ws2))
     assert Hud.MenuAction.from_raw(255u8) is .None
 
     let float_menu = Hud.Menu.build("Safari", ws2, .Some(.Float), .Tiled)
@@ -468,20 +468,39 @@ test "hud: app context menu names route rules always open and keeps pin for the 
     assert Hud.Menu.resolve(.TogglePin, ws2, .Some(.Pin), .Tiled) == .Some(.Float)
     assert Hud.Menu.resolve(.ToggleFloat, ws2, .Some(.Pin), .Tiled) is .None
 
-    let here: Option<Hud.Place> = .Some(.Workspace(ws2))
+    let here: Option<spaceman.RuleAction> = .Some(.Route(ws2))
     let here_menu = Hud.Menu.build("Safari", ws2, here, .Tiled)
     assert HudParitySuite.find_item(here_menu, .TogglePin) == .Some(("Pin Safari on all workspaces", false))
     assert HudParitySuite.find_item(here_menu, .ToggleRoute) == .Some(("Always open Safari on Workspace 2", true))
     assert HudParitySuite.find_item(here_menu, .ClearRoute) is .None
     assert Hud.Menu.resolve(.ToggleRoute, ws2, here, .Tiled) is .None
 
-    let other: Option<Hud.Place> = .Some(.Workspace(ws4))
+    let other: Option<spaceman.RuleAction> = .Some(.Route(ws4))
     let other_menu = Hud.Menu.build("Safari", ws2, other, .Tiled)
     assert HudParitySuite.find_item(other_menu, .TogglePin) == .Some(("Pin Safari on all workspaces", false))
     assert HudParitySuite.find_item(other_menu, .ToggleRoute) == .Some(("Always open Safari on Workspace 2", false))
     assert HudParitySuite.find_item(other_menu, .ClearRoute) == .Some(("Always open Safari on Workspace 4", true))
-    assert Hud.Menu.resolve(.ToggleRoute, ws2, other, .Tiled) == .Some(.Workspace(ws2))
+    assert Hud.Menu.resolve(.ToggleRoute, ws2, other, .Tiled) == .Some(.Route(ws2))
     assert Hud.Menu.resolve(.ClearRoute, ws2, other, .Tiled) is .None
+}
+
+test "hud: app context menu changes a rule's behavior and workspace separately" {
+    let ws2 = HudParitySuite.id(2u8)
+    let ws4 = HudParitySuite.id(4u8)
+    let auto_here: Option<spaceman.RuleAction> = .Some(.Auto { workspace: .Some(ws2) })
+    let menu = Hud.Menu.build("Safari", ws2, auto_here, .Tiled)
+    assert HudParitySuite.find_item(menu, .ToggleRoute) == .Some(("Always open Safari on Workspace 2", true))
+    assert HudParitySuite.find_item(menu, .ToggleFloat) == .Some(("Float Safari", false))
+    assert Hud.Menu.resolve(.ToggleFloat, ws2, auto_here, .Tiled)
+        == .Some(.Float { workspace: .Some(ws2) })
+    assert Hud.Menu.resolve(.ToggleRoute, ws2, auto_here, .Tiled) == .Some(.Auto)
+
+    let float_there: Option<spaceman.RuleAction> = .Some(.Float { workspace: .Some(ws4) })
+    assert Hud.Menu.resolve(.ToggleFloat, ws2, float_there, .Tiled)
+        == .Some(.Tile { workspace: .Some(ws4) })
+    assert Hud.Menu.resolve(.ToggleRoute, ws2, float_there, .Tiled)
+        == .Some(.Float { workspace: .Some(ws2) })
+    assert Hud.Menu.resolve(.ClearRoute, ws2, float_there, .Tiled) == .Some(.Float)
 }
 
 // The trailing config-write round-trip (tile then pin without workspace) lives in

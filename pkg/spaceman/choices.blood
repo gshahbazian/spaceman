@@ -16,14 +16,53 @@ pub enum HudMode {
     Layouts
 }
 
-/// Action configured by a `[[rules]]` entry.
+/// Action configured by a `[[rules]]` entry. `Auto`, `Float`, and `Tile` may also fix a workspace.
 @derive(Copy, Eq, Ord, Hash, Show)
 pub enum RuleAction {
     Route { workspace: WorkspaceId }
-    Float
+    Auto { workspace: Option<WorkspaceId> = .None }
+    Float { workspace: Option<WorkspaceId> = .None }
     Pin
-    Tile
+    Tile { workspace: Option<WorkspaceId> = .None }
     Ignore
+}
+
+/// The `action` key's value.
+pub fn RuleAction.to_str(action: RuleAction) -> str {
+    match action {
+        .Route => "route"
+        .Auto => "auto"
+        .Float => "float"
+        .Pin => "pin"
+        .Tile => "tile"
+        .Ignore => "ignore"
+    }
+}
+
+/// Workspace the rule sends windows to, when it fixes one.
+pub fn RuleAction.workspace(action: RuleAction) -> Option<WorkspaceId> {
+    match action {
+        .Route { workspace } => .Some(workspace)
+        .Auto { workspace } | .Float { workspace } | .Tile { workspace } => workspace
+        .Pin | .Ignore => .None
+    }
+}
+
+/// `action` with its workspace replaced, keeping a behavior that supports one. `.None` when
+/// nothing is left for a rule to say.
+pub fn RuleAction.with_workspace(
+    action: RuleAction,
+    workspace: Option<WorkspaceId>,
+) -> Option<RuleAction> {
+    match action {
+        .Auto => .Some(.Auto { workspace })
+        .Float => .Some(.Float { workspace })
+        .Tile => .Some(.Tile { workspace })
+        .Route | .Pin | .Ignore => match workspace {
+            .Some(target) => .Some(.Route { workspace: target })
+            .None => .None
+        }
+    }
 }
 
 /// Override choice for a built-in floating utility app in Settings > Rules.

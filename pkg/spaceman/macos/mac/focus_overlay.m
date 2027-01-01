@@ -3,12 +3,12 @@
  *
  * Two independent, zero-title visual cues:
  *   - Focus Border: one lightweight non-floating borderless `SmFocusBorderPanel`
- *     outset 2 pt around the focused window frame (never full-screen), ordered
+ *     outset by its stroke around the focused window frame (never full-screen), ordered
  *     directly behind the target window (`orderWindow:NSWindowBelow relativeTo:`)
  *     at the target's `kCGWindowLayer` (`0..<NSMainMenuWindowLevel`), layer-only
- *     (`NSViewLayerContentsRedrawNever`, no `drawRect:`), continuous 14 pt outer
- *     squircle (concentric with 12 pt window corners), 2 pt `border_focus` ring
- *     at alpha 0.92, snapping immediately on focus change/move/resize with brief
+ *     (`NSViewLayerContentsRedrawNever`, no `drawRect:`), continuous squircle
+ *     concentric with 12 pt window corners, `border_focus` at alpha 0.92 or the
+ *     configured color, snapping immediately on focus change/move/resize with brief
  *     reveal/leave alpha fades (snapped on Reduce Motion), released when hidden.
  *   - Focus Dim: one borderless `NSPanel` per dimmed inactive display (pool cap 8)
  *     at `SM_LAYER_CLICK_THROUGH` (4), pure solid-color `CALayer`
@@ -61,10 +61,7 @@ static bool sm_focus_should_notify_app(int32_t active_owner_pid, int32_t focused
 
 static const uint32_t kSmFocusMaxDimmed = SM_OVERLAY_POOL;
 
-static const CGFloat kSmFocusRadius = 12.0;
-static const CGFloat kSmFocusBorderWidth = 2.0;
-/* Concentric outer radius: kSmFocusRadius + kSmFocusBorderWidth (14.0 pt). */
-static const CGFloat kSmFocusOuterRadius = 14.0;
+static const CGFloat kSmFocusWindowRadius = 12.0;
 static const CGFloat kSmFocusBorderAlpha = 0.92;
 static const CGFloat kSmFocusDimAlpha = 0.24;
 
@@ -76,21 +73,21 @@ static const double kSmFocusRevealFadeSec = SM_OVERLAY_REVEAL_FADE;
 static const double kSmFocusBorderLeaveFadeSec = 0.090;
 static const double kSmFocusDimFadeSec = 0.110;
 
-static NSColor *sm_focus_ring_color(BOOL dark) {
+/* `custom` is an opaque `0xRRGGBB` color, or nil to follow the theme. */
+static NSColor *sm_focus_ring_color(NSNumber *custom, BOOL dark) {
+    if (custom != nil) {
+        return sm_draw_nscolor(sm_draw_rgb(custom.unsignedIntValue, 1.0));
+    }
     uint32_t hex = dark ? kSmFocusRingDarkHex : kSmFocusRingLightHex;
     return sm_draw_nscolor(sm_draw_rgb(hex, kSmFocusBorderAlpha));
 }
 
-static CALayer *sm_focus_make_ring_layer(BOOL dark, CGFloat scale) {
-    CALayer *layer = [CALayer layer];
-    layer.cornerRadius = kSmFocusOuterRadius;
+static void sm_focus_style_ring(CALayer *layer, CGFloat stroke, CGFloat radius, NSColor *color) {
+    layer.borderWidth = stroke;
+    layer.borderColor = color.CGColor;
     layer.cornerCurve = kCACornerCurveContinuous;
-    layer.backgroundColor = NSColor.clearColor.CGColor;
-    layer.borderWidth = kSmFocusBorderWidth;
-    layer.borderColor = sm_focus_ring_color(dark).CGColor;
-    layer.contentsScale = MAX(1.0, scale);
-    layer.actions = sm_overlay_no_actions();
-    return layer;
+    CGSize size = layer.bounds.size;
+    layer.cornerRadius = MIN(radius + stroke, MIN(size.width, size.height) * 0.5);
 }
 
 static CALayer *sm_focus_make_dim_layer(CGFloat scale) {
@@ -113,6 +110,8 @@ static CALayer *sm_focus_make_dim_layer(CGFloat scale) {
 @property(nonatomic, assign) BOOL hasBorder;
 @property(nonatomic, copy) NSData *borderDisplayId;
 @property(nonatomic, assign) uint32_t borderWindowId;
+@property(nonatomic, assign) CGFloat borderStroke;
+@property(nonatomic, strong) NSNumber *borderColor;
 @property(nonatomic, assign) SmRect borderScreen;
 @property(nonatomic, assign) SmRect borderFrame;
 @property(nonatomic, strong) NSArray<NSData *> *dimmedDisplays;
@@ -157,11 +156,24 @@ static SmFocusCuesPayload *sm_focus_decode(const uint8_t *data, size_t len) {
 
     NSData *borderDisplayId = nil;
     uint32_t borderWindowId = 0u;
+    uint8_t borderStroke = 0u;
+    NSNumber *borderColor = nil;
     SmRect borderScreen = { 0, 0, 0, 0 };
     SmRect borderFrame = { 0, 0, 0, 0 };
     if (hasBorder == 1u) {
         borderDisplayId = sm_focus_read_utf8_data(&r, &ok);
         borderWindowId = sm_read_u32_ok(&r, &ok);
+        borderStroke = sm_read_u8_ok(&r, &ok);
+        uint8_t hasColor = sm_read_u8_ok(&r, &ok);
+        if (!ok || hasColor > 1u) {
+            return nil;
+        }
+        if (hasColor == 1u) {
+            uint32_t red = sm_read_u8_ok(&r, &ok);
+            uint32_t green = sm_read_u8_ok(&r, &ok);
+            uint32_t blue = sm_read_u8_ok(&r, &ok);
+            borderColor = @((red << 16) | (green << 8) | blue);
+        }
         borderScreen = sm_read_rect_ok(&r, &ok);
         borderFrame = sm_read_rect_ok(&r, &ok);
         if (!ok) {
@@ -191,6 +203,8 @@ static SmFocusCuesPayload *sm_focus_decode(const uint8_t *data, size_t len) {
     payload.hasBorder = (hasBorder != 0u);
     payload.borderDisplayId = borderDisplayId;
     payload.borderWindowId = borderWindowId;
+    payload.borderStroke = (CGFloat)borderStroke;
+    payload.borderColor = borderColor;
     payload.borderScreen = borderScreen;
     payload.borderFrame = borderFrame;
     payload.dimmedDisplays = dimmed;
@@ -201,14 +215,15 @@ static BOOL sm_focus_payload_wants_border(SmFocusCuesPayload *payload) {
     return payload != nil
         && payload.hasBorder
         && payload.borderWindowId != 0u
+        && payload.borderStroke > 0.0
         && payload.borderDisplayId.length > 0
         && payload.borderScreen.width > 0 && payload.borderScreen.height > 0
         && payload.borderFrame.width > 0 && payload.borderFrame.height > 0;
 }
 
-static NSRect sm_focus_border_panel_rect(SmRect borderFrame, double primaryHeight) {
+static NSRect sm_focus_border_panel_rect(SmRect borderFrame, CGFloat stroke, double primaryHeight) {
     NSRect windowRect = NSRectFromCGRect(sm_appkit_from_rect(borderFrame, primaryHeight));
-    return NSInsetRect(windowRect, -kSmFocusBorderWidth, -kSmFocusBorderWidth);
+    return NSInsetRect(windowRect, -stroke, -stroke);
 }
 
 static bool sm_focus_layer_allowed(int64_t layer) {
@@ -504,12 +519,15 @@ static NSPanel *sm_focus_border_panel_create(NSRect frame, NSWindowLevel level, 
 - (instancetype)initWithFrame:(NSRect)frameRect dark:(BOOL)dark scale:(CGFloat)scale;
 - (void)setDark:(BOOL)dark;
 - (void)setContentsScale:(CGFloat)scale;
+- (void)setStroke:(CGFloat)stroke color:(NSNumber *)color;
 - (void)syncRingSize:(CGSize)size;
 @end
 
 @implementation SmFocusBorderView {
     CALayer *_ringLayer;
     BOOL _dark;
+    CGFloat _stroke;
+    NSNumber *_color;
 }
 
 - (instancetype)initWithFrame:(NSRect)frameRect dark:(BOOL)dark scale:(CGFloat)scale {
@@ -527,18 +545,16 @@ static NSPanel *sm_focus_border_panel_create(NSRect frame, NSWindowLevel level, 
     self.layerContentsRedrawPolicy = NSViewLayerContentsRedrawNever;
     self.accessibilityElement = NO;
 
-    _ringLayer = sm_focus_make_ring_layer(dark, scale);
-    _ringLayer.frame = CGRectMake(0.0, 0.0, frameRect.size.width, frameRect.size.height);
+    _ringLayer = [CALayer layer];
+    _ringLayer.contentsScale = MAX(1.0, scale);
+    _ringLayer.actions = sm_overlay_no_actions();
     [root addSublayer:_ringLayer];
     return self;
 }
 
 - (void)viewDidChangeEffectiveAppearance {
     [super viewDidChangeEffectiveAppearance];
-    BOOL nextDark = sm_appearance_is_dark(self.effectiveAppearance);
-    if (nextDark != _dark) {
-        [self setDark:nextDark];
-    }
+    [self setDark:sm_appearance_is_dark(self.effectiveAppearance)];
 }
 
 - (void)setDark:(BOOL)dark {
@@ -546,10 +562,7 @@ static NSPanel *sm_focus_border_panel_create(NSRect frame, NSWindowLevel level, 
         return;
     }
     _dark = dark;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _ringLayer.borderColor = sm_focus_ring_color(dark).CGColor;
-    [CATransaction commit];
+    [self layoutRing];
 }
 
 - (void)setContentsScale:(CGFloat)scale {
@@ -558,11 +571,22 @@ static NSPanel *sm_focus_border_panel_create(NSRect frame, NSWindowLevel level, 
     _ringLayer.contentsScale = clamped;
 }
 
+/* Takes effect with the next `syncRingSize:`. */
+- (void)setStroke:(CGFloat)stroke color:(NSNumber *)color {
+    _stroke = stroke;
+    _color = color;
+}
+
 - (void)syncRingSize:(CGSize)size {
-    CGFloat w = MAX(0.0, size.width);
-    CGFloat h = MAX(0.0, size.height);
-    _ringLayer.frame = CGRectMake(0.0, 0.0, w, h);
-    _ringLayer.cornerRadius = MIN(kSmFocusOuterRadius, MIN(w, h) * 0.5);
+    _ringLayer.frame = CGRectMake(0.0, 0.0, MAX(0.0, size.width), MAX(0.0, size.height));
+    [self layoutRing];
+}
+
+- (void)layoutRing {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    sm_focus_style_ring(_ringLayer, _stroke, kSmFocusWindowRadius, sm_focus_ring_color(_color, _dark));
+    [CATransaction commit];
 }
 
 @end
@@ -671,6 +695,8 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
     NSWindowLevel _borderLevel;
     SmRect _borderScreen;
     SmRect _borderFrame;
+    CGFloat _borderStroke;
+    NSNumber *_borderColor;
     NSRect _borderPanelRect;
     double _borderPrimaryHeight;
     CGFloat _borderScale;
@@ -1067,6 +1093,8 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
         && _borderLevel == targetLevel
         && sm_rect_equal(_borderScreen, payload.borderScreen)
         && sm_rect_equal(_borderFrame, payload.borderFrame)
+        && _borderStroke == payload.borderStroke
+        && (_borderColor == payload.borderColor || [_borderColor isEqualToNumber:payload.borderColor])
         && _borderReduceMotion == reduceMotion
         && fabs(_borderScale - scale) < 0.01) {
         [_borderView setDark:dark];
@@ -1079,7 +1107,8 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
     BOOL targetChanged = !wasVisible || retarget
         || _borderWindowId != payload.borderWindowId
         || _borderLevel != targetLevel;
-    NSRect targetFrame = sm_focus_border_panel_rect(payload.borderFrame, primaryHeight);
+    NSRect targetFrame = sm_focus_border_panel_rect(
+        payload.borderFrame, payload.borderStroke, primaryHeight);
     BOOL snapAlpha = reduceMotion || (snapOnAppear && (!wasVisible || retarget));
     _borderVisible = YES;
     _borderHiding = NO;
@@ -1091,6 +1120,8 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
     sm_focus_publish_border_target(_borderWindowId, _borderOwnerPid);
     _borderScreen = payload.borderScreen;
     _borderFrame = payload.borderFrame;
+    _borderStroke = payload.borderStroke;
+    _borderColor = payload.borderColor;
     _borderPanelRect = targetFrame;
     _borderPrimaryHeight = primaryHeight;
     _borderReduceMotion = reduceMotion;
@@ -1109,6 +1140,7 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
         [_borderView setDark:dark];
         [_borderView setContentsScale:scale];
     }
+    [_borderView setStroke:payload.borderStroke color:payload.borderColor];
 
     if (snapAlpha) {
         _borderAlpha = 1.0;
@@ -1479,22 +1511,22 @@ NSView *sm_preview_build_focus_border(const uint8_t *payload, size_t len, CGSize
             CGFloat leftW = localX - margin - gap;
             if (leftW > 80.0) {
                 [host.layer addSublayer:sm_focus_preview_mock_window(
-                    CGRectMake(margin, localY, leftW, localH), NO, kSmFocusRadius)];
+                    CGRectMake(margin, localY, leftW, localH), NO, kSmFocusWindowRadius)];
             }
         } else if (localX + localW + gap + 80.0 < size.width - margin) {
             CGFloat rightX = localX + localW + gap;
             CGFloat rightW = size.width - margin - rightX;
             [host.layer addSublayer:sm_focus_preview_mock_window(
-                CGRectMake(rightX, localY, rightW, localH), NO, kSmFocusRadius)];
+                CGRectMake(rightX, localY, rightW, localH), NO, kSmFocusWindowRadius)];
         }
 
-        CGRect ringRect = CGRectInset(focusedRect, -kSmFocusBorderWidth, -kSmFocusBorderWidth);
-        CALayer *ring = sm_focus_make_ring_layer(YES, 2.0);
-        ring.frame = ringRect;
-        ring.cornerRadius = MIN(kSmFocusOuterRadius, MIN(ringRect.size.width, ringRect.size.height) * 0.5);
+        CALayer *ring = [CALayer layer];
+        ring.frame = CGRectInset(focusedRect, -decoded.borderStroke, -decoded.borderStroke);
+        NSColor *color = sm_focus_ring_color(decoded.borderColor, YES);
+        sm_focus_style_ring(ring, decoded.borderStroke, kSmFocusWindowRadius, color);
         [host.layer addSublayer:ring];
 
-        [host.layer addSublayer:sm_focus_preview_mock_window(focusedRect, YES, kSmFocusRadius)];
+        [host.layer addSublayer:sm_focus_preview_mock_window(focusedRect, YES, kSmFocusWindowRadius)];
     }
     return host;
 }
@@ -1534,10 +1566,9 @@ static CALayer *sm_focus_preview_mock_display(CGRect frame, BOOL active, BOOL di
     CGRect rightRect = CGRectMake(pad + leftW + gap, pad, rightW, usableH);
 
     if (showRing) {
-        CGRect ringRect = CGRectInset(leftRect, -kSmFocusBorderWidth, -kSmFocusBorderWidth);
-        CALayer *ring = sm_focus_make_ring_layer(YES, 2.0);
-        ring.frame = ringRect;
-        ring.cornerRadius = MIN(9.0 + kSmFocusBorderWidth, MIN(ringRect.size.width, ringRect.size.height) * 0.5);
+        CALayer *ring = [CALayer layer];
+        ring.frame = CGRectInset(leftRect, -2.0, -2.0);
+        sm_focus_style_ring(ring, 2.0, 9.0, sm_focus_ring_color(nil, YES));
         [disp addSublayer:ring];
     }
     [disp addSublayer:sm_focus_preview_mock_window(leftRect, active, 9.0)];
@@ -1616,19 +1647,20 @@ SM_TEST_HOOK uint32_t spaceman_mac_test_focus_border_rules(void) {
     @autoreleasepool {
         uint32_t bits = 0u;
 
-        NSRect normal = sm_focus_border_panel_rect((SmRect){ 100, 25, 600, 800 }, 900.0);
+        NSRect normal = sm_focus_border_panel_rect((SmRect){ 100, 25, 600, 800 }, 2.0, 900.0);
         if (NSEqualRects(normal, NSMakeRect(98.0, 73.0, 604.0, 804.0))) {
             bits |= 1u;
         }
 
-        NSRect flush = sm_focus_border_panel_rect((SmRect){ 0, 25, 1440, 875 }, 900.0);
+        NSRect flush = sm_focus_border_panel_rect((SmRect){ 0, 25, 1440, 875 }, 2.0, 900.0);
         if (NSEqualRects(flush, NSMakeRect(-2.0, -2.0, 1444.0, 879.0))) {
             bits |= 2u;
         }
 
-        if (fabs(kSmFocusOuterRadius - 14.0) < 1e-6
-            && fabs(kSmFocusBorderWidth - 2.0) < 1e-6
-            && fabs(kSmFocusOuterRadius - (kSmFocusRadius + kSmFocusBorderWidth)) < 1e-6) {
+        CALayer *ring = [CALayer layer];
+        ring.frame = CGRectMake(0.0, 0.0, 606.0, 806.0);
+        sm_focus_style_ring(ring, 3.0, kSmFocusWindowRadius, sm_focus_ring_color(@0xff8040, YES));
+        if (ring.borderWidth == 3.0 && ring.cornerRadius == kSmFocusWindowRadius + 3.0) {
             bits |= 4u;
         }
 
@@ -1637,6 +1669,7 @@ SM_TEST_HOOK uint32_t spaceman_mac_test_focus_border_rules(void) {
         sample.borderDisplayId = [@"main" dataUsingEncoding:NSUTF8StringEncoding];
         sample.borderScreen = (SmRect){ 0, 0, 1440, 900 };
         sample.borderFrame = (SmRect){ 10, 40, 500, 400 };
+        sample.borderStroke = 2.0;
         sample.borderWindowId = 0u;
         BOOL rejectsZero = !sm_focus_payload_wants_border(sample);
         sample.borderWindowId = 42u;

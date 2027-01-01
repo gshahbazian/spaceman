@@ -1313,9 +1313,19 @@ priv fn WireFuzz.random_ghost_displays(
 
 priv fn WireFuzz.random_focus_cues(mut tape: std.Tape) -> spaceman.runtime.UiFocusCues {
     let border: Option<spaceman.runtime.UiFocusBorder> = if tape.bool() {
+        let color: Option<spaceman.RgbColor> = if tape.bool() {
+            .Some(spaceman.RgbColor {
+                red: WireFuzz.byte(mut tape)
+                green: WireFuzz.byte(mut tape)
+                blue: WireFuzz.byte(mut tape)
+            })
+        } else {
+            .None
+        }
         .Some(spaceman.runtime.UiFocusBorder {
             display_id: WireFuzz.text(mut tape)
             window_id: WireFuzz.u32_value(mut tape)
+            style: spaceman.FocusBorderStyle { width: WireFuzz.byte(mut tape), color }
             screen: WireFuzz.rect(mut tape)
             frame: WireFuzz.rect(mut tape)
         })

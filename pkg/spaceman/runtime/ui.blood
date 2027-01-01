@@ -323,6 +323,7 @@ impl std.Default for UiGhostDisplay {
 pub struct UiFocusBorder {
     pub display_id: str
     pub window_id: u32
+    pub style: spaceman.FocusBorderStyle
     pub screen: spaceman.Rect
     pub frame: spaceman.Rect
 }

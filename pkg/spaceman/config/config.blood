@@ -92,6 +92,7 @@ pub struct Config {
     priv workspace_launches: Vec<WorkspaceLaunchSpan>
     priv launch_bundles: Vec<str>
     priv workspace_order: Vec<spaceman.WorkspaceId>
+    priv focus_border_style: spaceman.FocusBorderStyle
     priv display_gaps: std.BTreeMap<spaceman.DisplaySelector, spaceman.Spacing.Gaps>
     priv shortcuts: spaceman.Shortcuts
 }
@@ -105,6 +106,7 @@ pub fn Config.default() -> Config {
         workspace_launches: []
         launch_bundles: []
         workspace_order: []
+        focus_border_style: spaceman.FocusBorderStyle {}
         display_gaps: std.BTreeMap.new()
         shortcuts: spaceman.Shortcuts.default()
     }
@@ -261,6 +263,30 @@ priv fn validate_swipe_threshold(raw: SettingsDocument) -> spaceman.Swipe.Thresh
         }
         .None => spaceman.Swipe.Threshold.normal()
     }
+}
+
+priv fn validate_focus_border(raw: SettingsDocument) -> spaceman.FocusBorderStyle fails { Error } {
+    let width = raw.effective_focus_border_width()
+    if width < 1 || width > 8 {
+        fail Error {
+            kind: .Invalid
+            message: "settings.focus_border_width must be between 1 and 8 points"
+        }
+    }
+    let color: Option<spaceman.RgbColor> = match raw.focus_border_color {
+        .Some(text) => {
+            let parsed = spaceman.RgbColor.parse(text)
+            if parsed.is_none() {
+                fail Error {
+                    kind: .Invalid
+                    message: "settings.focus_border_color must be a hex color like #FFFFFF"
+                }
+            }
+            parsed
+        }
+        .None => .None
+    }
+    spaceman.FocusBorderStyle { width: width.to_u8(), color }
 }
 
 /// Checks that `bundle_id` is a safe reverse-DNS macOS bundle identifier.
@@ -454,6 +480,7 @@ pub fn Config.from_document(move raw: Document) -> Config fails { Error } {
     let swipe_threshold = validate_swipe_threshold(raw.settings)?
     let spacing = validate_settings_spacing(raw.settings)?
     let display_gaps = validate_display_gaps(raw.settings)?
+    let focus_border_style = validate_focus_border(raw.settings)?
     let settings = AppSettings {
         hud: raw.settings.effective_hud()
         hud_style: raw.settings.effective_hud_style()
@@ -484,6 +511,7 @@ pub fn Config.from_document(move raw: Document) -> Config fails { Error } {
         workspace_launches: move workspace_launches
         launch_bundles: move launch_bundles
         workspace_order: move workspace_order
+        focus_border_style
         display_gaps: move display_gaps
         shortcuts: move shortcuts
     }
@@ -602,6 +630,11 @@ pub fn Config.float_new_windows(config: Config) -> bool {
 /// legacy `[labs] four_finger_swipe = true` resolves to four when unset).
 pub fn Config.swipe_fingers(config: Config) -> spaceman.Fingers {
     config.settings.trackpad_swipe_fingers
+}
+
+/// Width and color of the focus ring (`settings.focus_border_width`, `focus_border_color`).
+pub fn Config.focus_border_style(config: Config) -> spaceman.FocusBorderStyle {
+    config.focus_border_style
 }
 
 /// `settings.workspace_order`: workspaces the HUD, menu bar, and swipes list first, in order.

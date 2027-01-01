@@ -141,6 +141,7 @@ priv fn focus_cues_with(
                             .Some(UiFocusBorder {
                                 display_id: display.id.clone()
                                 window_id: window.window_id
+                                style: runtime.config.focus_border_style()
                                 screen
                                 frame: rect
                             })

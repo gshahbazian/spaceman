@@ -4089,6 +4089,7 @@ test "app_loop: held space gesture keeps focus cues while space change clears th
                 window_id: 42u32
                 screen
                 frame
+                style: spaceman.FocusBorderStyle {}
             })
             dimmed_displays: ["secondary"]
         }

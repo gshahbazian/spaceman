@@ -383,7 +383,7 @@ SM_TEST_HOOK int32_t spaceman_mac_test_focus_cues_decode(
  * Never orders a window onscreen. Returns a bitmask (0x3ff on main thread):
  *   bit 0: 2 pt outset rect on all 4 sides
  *   bit 1: 2 pt outset rect flush with menu bar (y = 25) and screen edges
- *   bit 2: concentric outer radius (14 pt) and border width (2 pt)
+ *   bit 2: configured border width and a ring concentric with the window
  *   bit 3: wants_border rejects window_id == 0 and accepts non-zero
  *   bit 4: layer guard allows 0, 3, 8 and rejects -1, 24, 25
  *   bit 5: deferred SmFocusBorderPanel keeps constrainFrameRect:toScreen: unchanged and flags set

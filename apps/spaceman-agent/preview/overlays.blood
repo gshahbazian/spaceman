@@ -511,6 +511,7 @@ priv fn preview_focus_border_scene() -> PreviewSpec {
                 border: .Some(spaceman.runtime.UiFocusBorder {
                     display_id: "studio-display-left"
                     window_id: 0u32
+                    style: spaceman.FocusBorderStyle {}
                     screen: preview_rect(0, 0, 1280, 720)
                     frame: preview_rect(16, 40, 616, 664)
                 })

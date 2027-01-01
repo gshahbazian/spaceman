@@ -889,7 +889,7 @@ priv fn CliCase.push_preservation_and_top_cases(
         extra_files: [CliCase.extra_text("unknown.toml", "version = 1\n[settings]\nbogus_key = true\n")],
         stderr_mode: .Contains,
         stderr_contains: [
-            "<ROOT>/unknown.toml: unknown field `bogus_key`, expected one of `hud`, `hud_style`, `hud_position`, `layout`, `update_channel`, `mouse_follows_focus`, `trackpad_swipe`, `trackpad_swipe_fingers`, `trackpad_swipe_threshold`, `trackpad_swipe_suppress_scroll`, `menu_bar_icon`, `pause_on_builtin_display`, `per_display_workspaces`, `float_new_windows`, `single_window_max_width`, `single_window_max_height`, `workspace_order`, `gaps`",
+            "<ROOT>/unknown.toml: unknown field `bogus_key`, expected one of `hud`, `hud_style`, `hud_position`, `layout`, `update_channel`, `mouse_follows_focus`, `trackpad_swipe`, `trackpad_swipe_fingers`, `trackpad_swipe_threshold`, `trackpad_swipe_suppress_scroll`, `menu_bar_icon`, `focus_border_width`, `focus_border_color`, `pause_on_builtin_display`, `per_display_workspaces`, `float_new_windows`, `single_window_max_width`, `single_window_max_height`, `workspace_order`, `gaps`",
         ],
     })
     cases.push(CliCase {

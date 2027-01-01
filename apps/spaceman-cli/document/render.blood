@@ -281,6 +281,8 @@ priv fn append_settings_toml(mut out: str, settings: spaceman.config.SettingsDoc
         if settings.menu_bar_icon is .Some(icon) {
             append_toml_str_line(mut out, "menu_bar_icon", icon.to_str())
         }
+        append_toml_i64_option(mut out, "focus_border_width", settings.focus_border_width)
+        append_toml_str_option(mut out, "focus_border_color", settings.focus_border_color)
         append_toml_bool_option(mut out, "pause_on_builtin_display", settings.pause_on_builtin_display)
         append_toml_bool_option(mut out, "per_display_workspaces", settings.per_display_workspaces)
         append_toml_bool_option(mut out, "float_new_windows", settings.float_new_windows)
@@ -328,6 +330,8 @@ priv fn append_effective_settings_toml(mut out: str, settings: EffectiveSettings
     out.push("trackpad_swipe_threshold = ${settings.trackpad_swipe_threshold}\n")
     append_toml_bool_option(mut out, "trackpad_swipe_suppress_scroll", .Some(settings.trackpad_swipe_suppress_scroll))
     append_toml_str_line(mut out, "menu_bar_icon", settings.menu_bar_icon)
+    out.push("focus_border_width = ${settings.focus_border_width}\n")
+    append_toml_str_option(mut out, "focus_border_color", settings.focus_border_color)
     append_toml_bool_option(mut out, "pause_on_builtin_display", .Some(settings.pause_on_builtin_display))
     append_toml_bool_option(mut out, "per_display_workspaces", .Some(settings.per_display_workspaces))
     append_toml_bool_option(mut out, "float_new_windows", .Some(settings.float_new_windows))

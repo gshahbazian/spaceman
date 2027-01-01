@@ -368,6 +368,16 @@ priv fn present_encode_focus_cues(
             wire_write_u8(mut out, 1u8)
             wire_write_str(mut out, border.display_id)
             wire_write_u32(mut out, border.window_id)
+            wire_write_u8(mut out, border.style.width)
+            match border.style.color {
+                .Some(color) => {
+                    wire_write_u8(mut out, 1u8)
+                    wire_write_u8(mut out, color.red)
+                    wire_write_u8(mut out, color.green)
+                    wire_write_u8(mut out, color.blue)
+                }
+                .None => wire_write_u8(mut out, 0u8)
+            }
             wire_write_rect(mut out, border.screen)
             wire_write_rect(mut out, border.frame)
         }

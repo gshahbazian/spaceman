@@ -101,6 +101,8 @@ pub struct SettingsDocument {
     pub trackpad_swipe_threshold: Option<i64> = .None
     pub trackpad_swipe_suppress_scroll: Option<bool> = .None
     pub menu_bar_icon: Option<spaceman.MenuBarIcon> = .None
+    pub focus_border_width: Option<i64> = .None
+    pub focus_border_color: Option<str> = .None
     pub pause_on_builtin_display: Option<bool> = .None
     pub per_display_workspaces: Option<bool> = .None
     pub float_new_windows: Option<bool> = .None
@@ -138,6 +140,8 @@ pub fn SettingsDocument.has_direct_fields(settings: SettingsDocument) -> bool {
         || settings.trackpad_swipe_threshold.is_some()
         || settings.trackpad_swipe_suppress_scroll.is_some()
         || settings.menu_bar_icon.is_some()
+        || settings.focus_border_width.is_some()
+        || settings.focus_border_color.is_some()
         || settings.pause_on_builtin_display.is_some()
         || settings.per_display_workspaces.is_some()
         || settings.float_new_windows.is_some()
@@ -323,6 +327,11 @@ pub fn SettingsDocument.effective_pause_on_builtin_display(settings: SettingsDoc
 /// Effective `per_display_workspaces` setting (`false` while unset).
 pub fn SettingsDocument.effective_per_display_workspaces(settings: SettingsDocument) -> bool {
     settings.per_display_workspaces ?? false
+}
+
+/// Effective `focus_border_width` setting in points (`2` while unset), before range checks.
+pub fn SettingsDocument.effective_focus_border_width(settings: SettingsDocument) -> i64 {
+    settings.focus_border_width ?? 2
 }
 
 /// Effective `float_new_windows` setting (`false` while unset).
@@ -674,6 +683,12 @@ priv fn SettingsDocument.from_toml(value: toml.Value) -> SettingsDocument fails 
                 "one of `full`, `compact`, `off`",
                 { text => spaceman.MenuBarIcon.parse(text) },
             )?)
+        } else if key == "focus_border_width" {
+            settings.focus_border_width =
+                .Some(decode_toml_i64(entry.value, "settings.focus_border_width")?)
+        } else if key == "focus_border_color" {
+            settings.focus_border_color =
+                .Some(decode_toml_str(entry.value, "settings.focus_border_color")?)
         } else if key == "pause_on_builtin_display" {
             settings.pause_on_builtin_display =
                 .Some(decode_toml_bool(entry.value, "settings.pause_on_builtin_display")?)
@@ -707,7 +722,7 @@ priv fn SettingsDocument.from_toml(value: toml.Value) -> SettingsDocument fails 
         } else if key == "displays" {
             settings.displays = decode_toml_display_gaps(entry.value)?
         } else {
-            fail Error { kind: .Invalid, message: "unknown field `$key`, expected one of `hud`, `hud_style`, `hud_position`, `layout`, `update_channel`, `mouse_follows_focus`, `trackpad_swipe`, `trackpad_swipe_fingers`, `trackpad_swipe_threshold`, `trackpad_swipe_suppress_scroll`, `menu_bar_icon`, `pause_on_builtin_display`, `per_display_workspaces`, `float_new_windows`, `single_window_max_width`, `single_window_max_height`, `workspace_order`, `gaps`, `displays`" }
+            fail Error { kind: .Invalid, message: "unknown field `$key`, expected one of `hud`, `hud_style`, `hud_position`, `layout`, `update_channel`, `mouse_follows_focus`, `trackpad_swipe`, `trackpad_swipe_fingers`, `trackpad_swipe_threshold`, `trackpad_swipe_suppress_scroll`, `menu_bar_icon`, `focus_border_width`, `focus_border_color`, `pause_on_builtin_display`, `per_display_workspaces`, `float_new_windows`, `single_window_max_width`, `single_window_max_height`, `workspace_order`, `gaps`, `displays`" }
         }
     }
     settings

@@ -244,6 +244,46 @@ pub fn MenuBarIcon.parse(value: str) -> Option<MenuBarIcon> {
     else { .None }
 }
 
+/// An opaque sRGB color, written `#RRGGBB` in the config.
+@derive(Copy, Eq, Show)
+pub struct RgbColor {
+    pub red: u8
+    pub green: u8
+    pub blue: u8
+}
+
+pub fn RgbColor.parse(text: str) -> Option<RgbColor> {
+    let bytes = std.bytes.of_str(text)
+    if bytes.len() != 7 || bytes[0u64] != 35u8 {
+        return .None
+    }
+    .Some(RgbColor {
+        red: hex_byte(bytes[1u64], bytes[2u64])?
+        green: hex_byte(bytes[3u64], bytes[4u64])?
+        blue: hex_byte(bytes[5u64], bytes[6u64])?
+    })
+}
+
+priv fn hex_byte(high: u8, low: u8) -> Option<u8> {
+    .Some(hex_nibble(high)? * 16u8 + hex_nibble(low)?)
+}
+
+priv fn hex_nibble(byte: u8) -> Option<u8> {
+    if byte >= 48u8 && byte <= 57u8 { return .Some(byte - 48u8) }
+    if byte >= 65u8 && byte <= 70u8 { return .Some(byte - 55u8) }
+    if byte >= 97u8 && byte <= 102u8 { return .Some(byte - 87u8) }
+    .None
+}
+
+/// The focus ring's look: `settings.focus_border_width` and `focus_border_color`.
+@derive(Copy, Eq, Show)
+pub struct FocusBorderStyle {
+    /// Whole points, 1 through 8.
+    pub width: u8 = 2
+    /// `.None` follows the theme.
+    pub color: Option<RgbColor> = .None
+}
+
 /// A `route` rule's `windows` key: which of an app's new windows it routes.
 @derive(Copy, Eq, Ord, Hash, Show)
 pub enum RouteWindows {

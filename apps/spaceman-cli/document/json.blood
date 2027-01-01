@@ -36,6 +36,8 @@ pub struct EffectiveSettings {
     pub trackpad_swipe_threshold: u8
     pub trackpad_swipe_suppress_scroll: bool
     pub menu_bar_icon: str
+    pub focus_border_width: i64
+    pub focus_border_color: Option<str>
     pub pause_on_builtin_display: bool
     pub per_display_workspaces: bool
     pub float_new_windows: bool
@@ -67,6 +69,8 @@ pub fn EffectiveSettings.from_document(
         trackpad_swipe_threshold: document.settings.effective_trackpad_swipe_threshold()
         trackpad_swipe_suppress_scroll: document.settings.effective_trackpad_swipe_suppress_scroll()
         menu_bar_icon: document.settings.effective_menu_bar_icon().to_str()
+        focus_border_width: document.settings.effective_focus_border_width()
+        focus_border_color: document.settings.focus_border_color.clone()
         pause_on_builtin_display: document.settings.effective_pause_on_builtin_display()
         per_display_workspaces: document.settings.effective_per_display_workspaces()
         float_new_windows: document.settings.effective_float_new_windows()
@@ -98,6 +102,10 @@ pub fn EffectiveSettings.write_json(settings: EffectiveSettings, mut w: std.json
         w.field_u64("trackpad_swipe_threshold", settings.trackpad_swipe_threshold.to_u64())
         w.field_bool("trackpad_swipe_suppress_scroll", settings.trackpad_swipe_suppress_scroll)
         w.field_str("menu_bar_icon", settings.menu_bar_icon)
+        w.field_i64("focus_border_width", settings.focus_border_width)
+        if settings.focus_border_color is .Some(color) {
+            w.field_str("focus_border_color", color)
+        }
         w.field_bool("pause_on_builtin_display", settings.pause_on_builtin_display)
         w.field_bool("per_display_workspaces", settings.per_display_workspaces)
         w.field_bool("float_new_windows", settings.float_new_windows)

@@ -1264,3 +1264,22 @@ test "config_set_and_reset_update_channel_sync_beta_override_marker" {
         }
     }
 }
+
+test "config edits preserve and show focus border settings" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let tmp = std.r#test.TempDir.with_prefix("spaceman-cli-focus-border")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = std.path.join(tmp.path(), "cfg")
+        let path = std.path.join(dir, "config.toml")
+        write_test_config(
+            dir,
+            path,
+            "version = 1\n[settings]\nfocus_border_width = 3\nfocus_border_color = '#FFFFFF'\n",
+        )?
+        assert run_command_at(path, "config", ["set", "labs.focus_border", "true"])?.exit_code == 0
+        let settings = parse_stdout_json(run_command_at(path, "config", ["show", "--json"])?)?
+            .get("settings")?
+        assert settings.get("focus_border_width")?.as_i64() == .Some(3)
+        assert settings.get("focus_border_color")?.as_str() == .Some("#FFFFFF")
+    }
+}

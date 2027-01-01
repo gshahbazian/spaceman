@@ -1601,6 +1601,7 @@ test "focus: cues border and dim inactive displays track focused window across m
         assert cues1.border == .Some(UiFocusBorder {
             display_id: "main-id"
             window_id: 10u32
+            style: spaceman.FocusBorderStyle {}
             screen: test_rect(0, 0, 2560, 1440)
             frame: left
         })
@@ -1610,10 +1611,33 @@ test "focus: cues border and dim inactive displays track focused window across m
         assert cues2.border == .Some(UiFocusBorder {
             display_id: "sec-id"
             window_id: 20u32
+            style: spaceman.FocusBorderStyle {}
             screen: test_rect(2560, 0, 2560, 1440)
             frame: right
         })
         assert cues2.dimmed_displays == ["main-id"]
+    }
+}
+
+test "focus: cues carry the configured border style" {
+    provide { Backend.Memory } {
+        let win = test_window(10)
+        Backend.TestControl.set_frame(win, test_rect(100, 100, 800, 600))
+        let runtime = test_runtime_with_config(test_parse_config(
+            "version = 1\n[settings]\nfocus_border_width = 4\nfocus_border_color = '#FFFFFF'\n[labs]\nfocus_border = true\n",
+        ))
+        let cues = focus_cues_with(
+            mut runtime,
+            FocusSuite.cues_single_output(),
+            .Some(win),
+            .Some(win),
+            .None,
+        )
+        let assert .Some(border) = cues.border
+        assert border.style == spaceman.FocusBorderStyle {
+            width: 4u8
+            color: .Some(spaceman.RgbColor { red: 255u8, green: 255u8, blue: 255u8 })
+        }
     }
 }
 

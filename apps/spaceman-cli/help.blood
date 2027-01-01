@@ -194,7 +194,7 @@ pub fn config_help(executable: str) -> str {
         "  - Respects SPACEMAN_CONFIG and SPACEMAN_APPLICATION_SUPPORT.",
         "  - Every write is validated against version-1 schema and replaced atomically.",
         "  - 'reset' removes a key, and any table it empties, back to its default.",
-        "  - settings.workspace_order is file-only (edit in config.toml; visible in 'config show').",
+        "  - settings.workspace_order, focus_border_width and focus_border_color are file-only (edit in config.toml; visible in 'config show').",
     ]
     std.text.join(lines, "\n")
 }

@@ -975,3 +975,30 @@ test "per-display gaps reject invalid selectors, types, unknown fields, and out-
         assert error.message.contains("`gaps`, `displays`")
     }
 }
+
+test "focus_border_color is optional and requires six hex digits" {
+    assert Config.default().focus_border_style().color == .None
+    let config = Config.parse("version = 1\n[settings]\nfocus_border_color = '#Ff8040'\n")?
+    assert config.focus_border_style().color
+        == .Some(spaceman.RgbColor { red: 255u8, green: 128u8, blue: 64u8 })
+    for invalid in ["FFFFFF", "#FFF", "#FFFFFF00", "#gg0000", "#+12345"] {
+        let assert .Err(error) = try Config.parse(
+            "version = 1\n[settings]\nfocus_border_color = '$invalid'\n",
+        )
+        assert error.message.contains("settings.focus_border_color")
+    }
+}
+
+test "focus_border_width defaults to two and accepts one through eight points" {
+    assert Config.default().focus_border_style().width == 2u8
+    for width in [1u8, 3u8, 8u8] {
+        let config = Config.parse("version = 1\n[settings]\nfocus_border_width = $width\n")?
+        assert config.focus_border_style().width == width
+    }
+    for invalid in [0i64, 9i64, 258i64] {
+        let assert .Err(error) = try Config.parse(
+            "version = 1\n[settings]\nfocus_border_width = $invalid\n",
+        )
+        assert error.message.contains("settings.focus_border_width")
+    }
+}

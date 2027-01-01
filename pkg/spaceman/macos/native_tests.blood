@@ -5362,6 +5362,10 @@ test "native ghost overlay and focus cues decoders and SlotTier match oracle" {
             border: .Some(spaceman.runtime.UiFocusBorder {
                 display_id: "left"
                 window_id: 77u32
+                style: spaceman.FocusBorderStyle {
+                    width: 3u8
+                    color: .Some(spaceman.RgbColor { red: 255u8, green: 128u8, blue: 64u8 })
+                }
                 screen: spaceman.Rect { x: 0, y: 0, width: 1280, height: 720 }
                 frame: spaceman.Rect { x: 16, y: 40, width: 616, height: 664 }
             })

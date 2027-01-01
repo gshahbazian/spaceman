@@ -567,6 +567,10 @@ test "ghost overlay and focus cues SMW1 encoders preserve fields and enforce cap
         border: .Some(spaceman.runtime.UiFocusBorder {
             display_id: "main-uuid"
             window_id: 42u32
+            style: spaceman.FocusBorderStyle {
+                width: 3u8
+                color: .Some(spaceman.RgbColor { red: 255u8, green: 128u8, blue: 64u8 })
+            }
             screen: spaceman.Rect { x: -1440, y: 0, width: 1440, height: 900 }
             frame: spaceman.Rect { x: -1424, y: 40, width: 700, height: 844 }
         })
@@ -579,6 +583,9 @@ test "ghost overlay and focus cues SMW1 encoders preserve fields and enforce cap
     assert (try wire_read_u8(focus_bytes, mut fc)) == .Ok(1u8)
     assert (try wire_read_str(focus_bytes, mut fc)) == .Ok("main-uuid")
     assert (try wire_read_u32(focus_bytes, mut fc)) == .Ok(42u32)
+    for byte in [3u8, 1u8, 255u8, 128u8, 64u8] {
+        assert (try wire_read_u8(focus_bytes, mut fc)) == .Ok(byte)
+    }
     assert (try wire_read_rect(focus_bytes, mut fc))
         == .Ok(spaceman.Rect { x: -1440, y: 0, width: 1440, height: 900 })
     assert (try wire_read_rect(focus_bytes, mut fc))

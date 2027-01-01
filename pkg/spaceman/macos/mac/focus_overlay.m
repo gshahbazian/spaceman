@@ -54,6 +54,10 @@ static const double kSmFocusRevealFadeSec = SM_OVERLAY_REVEAL_FADE;
 static const double kSmFocusBorderLeaveFadeSec = 0.090;
 static const double kSmFocusDimFadeSec = 0.110;
 
+/* Focus can arrive before the app has raised its window. Ordered at that moment, the ring
+ * would stay behind whatever still covered the window, so order it again as the raise lands. */
+static const double kSmFocusBorderSettleSec[] = { 0.05, 0.15, 0.4 };
+
 static NSColor *sm_focus_ring_color(BOOL dark) {
     uint32_t hex = dark ? kSmFocusRingDarkHex : kSmFocusRingLightHex;
     return sm_draw_nscolor(sm_draw_rgb(hex, kSmFocusBorderAlpha));
@@ -486,6 +490,7 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
     NSWindowLevel _borderLevel;
     SmRect _borderScreen;
     SmRect _borderFrame;
+    uint64_t _borderGeneration;
     NSRect _borderPanelRect;
     double _borderPrimaryHeight;
     CGFloat _borderScale;
@@ -674,6 +679,32 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
     return anyMoving;
 }
 
+- (void)orderBorderBehindTarget {
+    /* Publish before and after ordering so concurrent worker scans exclude the panel immediately. */
+    sm_focus_publish_border_window_id(_borderPanel);
+    [_borderPanel orderWindow:NSWindowBelow relativeTo:(NSInteger)_borderWindowId];
+    sm_focus_publish_border_window_id(_borderPanel);
+}
+
+/* Applies the border again as the raise lands. A newer payload cancels what is pending. */
+- (void)settleBorder {
+    uint64_t generation = ++_borderGeneration;
+    if (!sm_focus_payload_wants_border(_desired)) {
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    for (size_t i = 0; i < sizeof(kSmFocusBorderSettleSec) / sizeof(kSmFocusBorderSettleSec[0]); i++) {
+        dispatch_time_t when = dispatch_time(
+            DISPATCH_TIME_NOW, (int64_t)(kSmFocusBorderSettleSec[i] * NSEC_PER_SEC));
+        dispatch_after(when, dispatch_get_main_queue(), ^{
+            SmFocusOverlayController *strongSelf = weakSelf;
+            if (strongSelf != nil && strongSelf->_borderGeneration == generation) {
+                [strongSelf applyPayload:strongSelf->_desired dims:NO snapOnAppear:NO];
+            }
+        });
+    }
+}
+
 - (BOOL)applyBorderFromPayload:(SmFocusCuesPayload *)payload
                   reduceMotion:(BOOL)reduceMotion
                   snapOnAppear:(BOOL)snapOnAppear
@@ -731,6 +762,7 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
         && _borderReduceMotion == reduceMotion
         && fabs(_borderScale - scale) < 0.01) {
         [_borderView setDark:dark];
+        [self orderBorderBehindTarget];
         return NO;
     }
 
@@ -777,10 +809,7 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
     }
 
     [self commitBorderVisuals];
-    /* Publish before and after ordering so concurrent worker scans exclude the panel immediately. */
-    sm_focus_publish_border_window_id(_borderPanel);
-    [_borderPanel orderWindow:NSWindowBelow relativeTo:(NSInteger)payload.borderWindowId];
-    sm_focus_publish_border_window_id(_borderPanel);
+    [self orderBorderBehindTarget];
     return fabs(_borderAlpha - _borderAlphaTarget) > 0.001 ? YES : NO;
 }
 
@@ -944,9 +973,14 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
 - (void)applyPayload:(SmFocusCuesPayload *)payload {
     _desired = sm_focus_payload_has_desired_cues(payload) ? payload : nil;
     [self applyPayload:payload snapOnAppear:NO];
+    [self settleBorder];
 }
 
 - (void)applyPayload:(SmFocusCuesPayload *)payload snapOnAppear:(BOOL)snapOnAppear {
+    [self applyPayload:payload dims:YES snapOnAppear:snapOnAppear];
+}
+
+- (void)applyPayload:(SmFocusCuesPayload *)payload dims:(BOOL)dims snapOnAppear:(BOOL)snapOnAppear {
     BOOL reduceMotion = payload.reduced || sm_overlay_reduce_motion();
     BOOL dark = sm_appearance_is_dark(NSApp != nil ? NSApp.effectiveAppearance : nil);
     double primaryHeight = sm_primary_screen_height();
@@ -958,10 +992,10 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
                                               dark:dark
                                      primaryHeight:primaryHeight
                                       driverScreen:&driverScreen];
-    BOOL dimTick = [self applyDimsFromPayload:payload
-                                 reduceMotion:reduceMotion
-                                 snapOnAppear:snapOnAppear
-                                 driverScreen:&driverScreen];
+    BOOL dimTick = dims && [self applyDimsFromPayload:payload
+                                         reduceMotion:reduceMotion
+                                         snapOnAppear:snapOnAppear
+                                         driverScreen:&driverScreen];
 
     [self syncDisconnectWatch];
     if ((borderTick || dimTick) && [self hasAnyActivePanel]) {

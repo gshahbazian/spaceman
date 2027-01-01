@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Builds, signs, installs, and starts the fork as /Applications/Spaceman.app.
+#
+# Upstream's --release build signs only with Developer ID, so this signs the
+# unsigned bundle with the local Apple Development identity. A stable identity
+# keeps the Accessibility grant across rebuilds.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+bundle="$PWD/out/Spaceman.app"
+installed="/Applications/Spaceman.app"
+staged="/Applications/.Spaceman.app.new.$$"
+backup="/Applications/.Spaceman.app.old.$$"
+
+identity="${SPACEMAN_CODESIGN_IDENTITY:-}"
+if [ -z "$identity" ]; then
+    identity="$(security find-identity -v -p codesigning | awk -F '"' '/"Apple Development:/ { print $2 }')"
+    if [ -z "$identity" ] || [[ "$identity" == *$'\n'* ]]; then
+        echo 'Expected one Apple Development identity. Set SPACEMAN_CODESIGN_IDENTITY to select one.' >&2
+        exit 1
+    fi
+fi
+
+scripts/install-toolchain.sh
+unset SPACEMAN_RELEASE_CHANNEL SPACEMAN_RELEASE_VERSION SPACEMAN_BUILD_NUMBER
+SPACEMAN_RELEASE_UNSIGNED=1 scripts/build-macos.sh --release
+
+sign() {
+    codesign --force --timestamp=none --options runtime --sign "$identity" "$@"
+}
+
+sign "$bundle/Contents/MacOS/spaceman"
+sign "$bundle/Contents/MacOS/spaceman-agent"
+sign --identifier anomaly.spaceman "$bundle"
+codesign --verify --deep --strict "$bundle"
+"$bundle/Contents/MacOS/spaceman" config check
+
+# Stage and verify the copy first so a failure leaves the running app alone.
+trap 'rm -rf "$staged"' EXIT
+ditto "$bundle" "$staged"
+codesign --verify --deep --strict "$staged"
+
+resume=false
+if pgrep -x spaceman-agent >/dev/null; then
+    case "$("$bundle/Contents/MacOS/spaceman" ctl status 2>/dev/null || true)" in
+        *'"mode":"automatic"'*) resume=true ;;
+    esac
+    # Both paths restore parked windows before exiting.
+    "$bundle/Contents/MacOS/spaceman" ctl restart >/dev/null 2>&1 || pkill -TERM -x spaceman-agent
+    for _ in $(seq 1 300); do
+        pgrep -x spaceman-agent >/dev/null || break
+        sleep 0.2
+    done
+    if pgrep -x spaceman-agent >/dev/null; then
+        echo 'Spaceman did not finish restoring windows; installation aborted.' >&2
+        exit 1
+    fi
+fi
+
+if [ -d "$installed" ]; then
+    mv "$installed" "$backup"
+fi
+if ! mv "$staged" "$installed"; then
+    if [ -d "$backup" ]; then
+        mv "$backup" "$installed"
+    fi
+    exit 1
+fi
+rm -rf "$backup"
+mkdir -p "$HOME/.local/bin"
+ln -sf "$installed/Contents/MacOS/spaceman" "$HOME/.local/bin/spaceman"
+
+open "$installed"
+if $resume; then
+    for _ in $(seq 1 75); do
+        "$installed/Contents/MacOS/spaceman" ctl resume >/dev/null 2>&1 && break
+        sleep 0.2
+    done
+fi
+echo "$installed"

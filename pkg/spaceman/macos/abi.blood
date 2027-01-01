@@ -354,6 +354,7 @@ priv const SM_SETTINGS_RULE_FLOAT: u8 = 1u8
 priv const SM_SETTINGS_RULE_PIN: u8 = 2u8
 priv const SM_SETTINGS_RULE_TILE: u8 = 3u8
 priv const SM_SETTINGS_RULE_IGNORE: u8 = 4u8
+priv const SM_SETTINGS_RULE_AUTO: u8 = 5u8
 
 priv const SM_SETTINGS_DEFAULT_FLOAT: u8 = 0u8
 priv const SM_SETTINGS_DEFAULT_TILE: u8 = 1u8
@@ -449,6 +450,7 @@ priv const SM_SETTINGS_CMD_SET_UPDATE_CHANNEL: u8 = 39u8
 priv const SM_SETTINGS_CMD_CONFIRM_UPDATE_SWITCH: u8 = 40u8
 priv const SM_SETTINGS_CMD_RUN_SETUP: u8 = 41u8
 priv const SM_SETTINGS_CMD_SET_SHORTCUT_OPTION_KEY: u8 = 42u8
+priv const SM_SETTINGS_CMD_TOGGLE_RULE_WINDOWS: u8 = 43u8
 
 // Flat `@repr(C)` structs (all <= 56 bytes, zero implicit padding).
 

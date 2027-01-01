@@ -399,6 +399,7 @@ extern "C" {
 #define SM_SETTINGS_RULE_PIN             2u
 #define SM_SETTINGS_RULE_TILE            3u
 #define SM_SETTINGS_RULE_IGNORE          4u
+#define SM_SETTINGS_RULE_AUTO            5u
 
 #define SM_SETTINGS_DEFAULT_FLOAT        0u
 #define SM_SETTINGS_DEFAULT_TILE         1u
@@ -498,6 +499,7 @@ extern "C" {
 #define SM_SETTINGS_CMD_CONFIRM_UPDATE_SWITCH  40u /* str sha256 (displayed switch offer digest) */
 #define SM_SETTINGS_CMD_RUN_SETUP              41u /* (none) */
 #define SM_SETTINGS_CMD_SET_SHORTCUT_OPTION_KEY 42u /* u8 option_key (0=Both,1=Left,2=Right) */
+#define SM_SETTINGS_CMD_TOGGLE_RULE_WINDOWS    43u /* u32 index, u64 revision */
 
 /* `SM_WIRE_ONBOARDING` conflict kinds and live-only sound cues. */
 #define SM_ONBOARDING_CONFLICT_STAGE_MANAGER   0u

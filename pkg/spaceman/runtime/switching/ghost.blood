@@ -15,7 +15,7 @@ priv fn bundle_launches_tiled(runtime: WorkspaceRuntime, bundle_id: str) -> bool
     if patch.floats() || patch.is_ignored() {
         return false
     }
-    if runtime.config.float_new_windows() && patch.management != .Some(.Tile) {
+    if runtime.config.float_new_windows() && patch.management.is_none() {
         return false
     }
     true

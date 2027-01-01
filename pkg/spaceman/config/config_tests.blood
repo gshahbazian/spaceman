@@ -49,7 +49,7 @@ test "ordered rules match all supplied fields" {
         == spaceman.DispositionPatch.from_disposition(.Route(spaceman.WorkspaceId.new(7)?))
 }
 
-test "tile rule parses and rejects a workspace" {
+test "tile rule parses with and without a workspace" {
     let config = Config.parse(
         "version = 1\n[[rules]]\nbundle_id = 'com.apple.systempreferences'\naction = 'tile'",
     )?
@@ -57,9 +57,39 @@ test "tile rule parses and rejects a workspace" {
         == spaceman.DispositionPatch.from_disposition(.Tiled)
     assert config.patch("com.example.Other", sample_config_window(.None))
         == spaceman.DispositionPatch.none()
-    assert (try Config.parse(
+    let routed = Config.parse(
         "version = 1\n[[rules]]\nbundle_id = 'com.example.x'\naction = 'tile'\nworkspace = 2",
-    )).err() == .Some(Error { kind: .Invalid, message: "tile rule cannot specify workspace" })
+    )?
+    assert routed.bundle_patch("com.example.x") == spaceman.DispositionPatch {
+        management: .Some(.Tile)
+        home: .Some(spaceman.WorkspaceId.two())
+    }
+}
+
+test "a behavior with a workspace routes like a route rule" {
+    let tab = sample_config_window(.Some("tab"))
+    let d = spaceman.WorkspaceId.named('D')?
+    for action in ["auto", "float", "tile"] {
+        let rule = "[[rules]]\nbundle_id = 'com.example.x'\naction = '$action'"
+        let first = Config.parse("version = 1\n$rule\nworkspace = 'D'\n")?
+        assert first.bundle_patch("com.example.x").home == .Some(d)
+        assert first.named_workspaces() == [d]
+        assert !first.routes_every_window("com.example.x", tab)
+        let every = Config.parse("version = 1\n$rule\nworkspace = 'D'\nwindows = 'all'\n")?
+        assert every.routes_every_window("com.example.x", tab)
+        let titled = Config.parse("version = 1\n$rule\nworkspace = 'D'\ntitle_contains = 'TAB'\n")?
+        assert titled.matches_title_route("com.example.x", tab)
+        assert (try Config.parse("version = 1\n$rule\nwindows = 'all'\n")).err()
+            == .Some(Error { kind: .Invalid, message: "$action rule cannot specify windows" })
+    }
+}
+
+test "auto yields to built-in defaults and otherwise stays explicit" {
+    let source = "version = 1\n[[rules]]\ntitle_contains = 'x'\naction = 'auto'\n"
+    let config = Config.parse(source)?
+    let window = sample_config_window(.Some("x"))
+    assert config.patch("com.apple.Stickies", window) == spaceman.DispositionPatch.managed(.Float)
+    assert config.patch("com.example.App", window) == spaceman.DispositionPatch.managed(.Auto)
 }
 
 test "built-in float defaults apply only after user rules" {
@@ -146,9 +176,6 @@ test "rejects invalid rules and workspaces" {
     assert (try Config.parse(
         "version = 1\n[[rules]]\nbundle_id = 'com.example.x'\naction = 'route'",
     )).err() == .Some(Error { kind: .Invalid, message: "route rule requires workspace" })
-    assert (try Config.parse(
-        "version = 1\n[[rules]]\nbundle_id = 'com.example.x'\naction = 'float'\nworkspace = 1",
-    )).err() == .Some(Error { kind: .Invalid, message: "float rule cannot specify workspace" })
     assert (try Config.parse(
         "version = 1\n[[rules]]\nbundle_id = 'com.example.x'\naction = 'ignore'\nworkspace = 1",
     )).err() == .Some(Error { kind: .Invalid, message: "ignore rule cannot specify workspace" })

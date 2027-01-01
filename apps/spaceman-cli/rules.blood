@@ -2,24 +2,16 @@
 /// oracle.
 namespace spaceman_cli
 
-priv const ONE_RULE_ACTION: str = "specify only one of --workspace, --float, --pin, --tile, or --ignore"
-
-@derive(Copy, Eq, Show)
-priv enum RuleAction {
-    Workspace { workspace: spaceman.WorkspaceId }
-    Float
-    Pin
-    Tile
-    Ignore
-}
+priv const ONE_RULE_ACTION: str = "specify only one of --auto, --float, --pin, --tile, or --ignore"
 
 @derive(Eq, Show)
 priv struct RuleAddOptions {
     priv app: Option<str>
     priv title: Option<str>
     priv title_contains: Option<str>
-    priv action: RuleAction
-    /// `--windows first|all`, written as the route rule's `windows` key.
+    priv action: str
+    priv workspace: Option<spaceman.WorkspaceId>
+    /// `--windows first|all`, written as the rule's `windows` key.
     priv windows: Option<spaceman.RouteWindows>
     priv position: Option<u64>
     priv format: OutputFormat
@@ -154,7 +146,8 @@ priv fn parse_rules_add_options(args: [str]) -> RuleAddOptions fails { Error } {
     let app: Option<str> = .None
     let title: Option<str> = .None
     let title_contains: Option<str> = .None
-    let action: Option<RuleAction> = .None
+    let action: Option<str> = .None
+    let workspace: Option<spaceman.WorkspaceId> = .None
     let position: Option<u64> = .None
     let windows: Option<spaceman.RouteWindows> = .None
     let format: OutputFormat = .Text
@@ -197,48 +190,20 @@ priv fn parse_rules_add_options(args: [str]) -> RuleAddOptions fails { Error } {
                 title_contains = .Some(move value)
             }
             "--workspace" => {
-                if action.is_some() {
-                    fail Error { message: ONE_RULE_ACTION }
+                if workspace.is_some() {
+                    fail Error { message: "--workspace specified more than once" }
                 }
                 let value = next_rule_flag_value(mut index, args, flag, inline_value)?
-                let workspace = parse_workspace_arg(value)?
-                action = .Some(.Workspace(workspace))
+                workspace = .Some(parse_workspace_arg(value)?)
             }
-            "--float" => {
+            "--auto" | "--float" | "--pin" | "--tile" | "--ignore" => {
                 if inline_value.is_some() {
-                    fail Error { message: "--float does not take a value" }
+                    fail Error { message: "$flag does not take a value" }
                 }
                 if action.is_some() {
                     fail Error { message: ONE_RULE_ACTION }
                 }
-                action = .Some(.Float)
-            }
-            "--pin" => {
-                if inline_value.is_some() {
-                    fail Error { message: "--pin does not take a value" }
-                }
-                if action.is_some() {
-                    fail Error { message: ONE_RULE_ACTION }
-                }
-                action = .Some(.Pin)
-            }
-            "--tile" => {
-                if inline_value.is_some() {
-                    fail Error { message: "--tile does not take a value" }
-                }
-                if action.is_some() {
-                    fail Error { message: ONE_RULE_ACTION }
-                }
-                action = .Some(.Tile)
-            }
-            "--ignore" => {
-                if inline_value.is_some() {
-                    fail Error { message: "--ignore does not take a value" }
-                }
-                if action.is_some() {
-                    fail Error { message: ONE_RULE_ACTION }
-                }
-                action = .Some(.Ignore)
+                action = .Some(std.text.strip_prefix(flag, "--") ?? flag.clone())
             }
             "--windows" => {
                 if windows.is_some() {
@@ -281,13 +246,19 @@ priv fn parse_rules_add_options(args: [str]) -> RuleAddOptions fails { Error } {
     if app.is_none() && title.is_none() && title_contains.is_none() {
         fail Error { message: "rules add requires --app <bundle-id> (or --title <title>)" }
     }
+    if action.is_none() && workspace.is_some() {
+        action = .Some("route")
+    }
     let .Some(chosen_action) = action else {
         fail Error {
-            message: "rules add requires one of --workspace <ws>, --float, --pin, --tile, or --ignore"
+            message: "rules add requires one of --workspace <ws>, --auto, --float, --pin, --tile, or --ignore"
         }
     }
-    if windows.is_some() && !(chosen_action is .Workspace(_)) {
-        fail Error { message: "--windows applies only to a route rule; add --workspace <ws>" }
+    if workspace.is_some() && (chosen_action == "pin" || chosen_action == "ignore") {
+        fail Error { message: "--pin and --ignore cannot specify --workspace" }
+    }
+    if windows.is_some() && workspace.is_none() {
+        fail Error { message: "--windows requires --workspace <ws>" }
     }
 
     RuleAddOptions {
@@ -295,6 +266,7 @@ priv fn parse_rules_add_options(args: [str]) -> RuleAddOptions fails { Error } {
         title: move title
         title_contains: move title_contains
         action: chosen_action
+        workspace
         windows
         position
         format
@@ -314,22 +286,14 @@ priv fn apply_rules_add_at(
     path: str,
     move options: RuleAddOptions,
 ) -> str needs { std.sys.Fs } fails { Error } {
-    let action_pair: (str, Option<spaceman.WorkspaceId>) = match options.action {
-        .Workspace(target) => ("route", .Some(target))
-        .Float => ("float", .None)
-        .Pin => ("pin", .None)
-        .Tile => ("tile", .None)
-        .Ignore => ("ignore", .None)
-    }
-    let (action_name, workspace) = move action_pair
     let requested_position = options.position
     let format = options.format
     let rule = spaceman.config.RuleDocument {
         bundle_id: move options.app
         title: move options.title
         title_contains: move options.title_contains
-        action: move action_name
-        workspace
+        action: move options.action
+        workspace: options.workspace
         windows: options.windows
     }
 

@@ -1094,7 +1094,7 @@ static void sm_workspace_launch_menu(SmSettingsPaneView *v, SmSettingsWorkspace 
         add(b);
     }
     for (SmSettingsRule *rule in m.rules) {
-        if (rule.action == SM_SETTINGS_RULE_ROUTE && rule.workspace == ws.raw) {
+        if (rule.workspace == ws.raw) {
             add(rule.bundleId);
         }
     }

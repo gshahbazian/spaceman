@@ -152,6 +152,23 @@ priv fn apply_remove_rule(
     remove_array_table(source, "rules", index, TOML_SPEC)?
 }
 
+/// Switches a workspace rule between taking an app's first window and every window.
+priv fn apply_toggle_rule_windows(
+    source: str,
+    index: u64,
+    revision: u64,
+) -> str fails { Error } {
+    if source_revision(source) != revision {
+        fail Error { kind: .Edit, message: RULE_CHANGED_EXTERNALLY }
+    }
+    let rules = RuleEdit.read_rules(parse_toml(source)?)?
+    if index >= rules.len() || rules[index].action.workspace().is_none() {
+        fail Error { kind: .Edit, message: RULE_CHANGED_EXTERNALLY }
+    }
+    let windows: spaceman.RouteWindows = if rules[index].every_window { .First } else { .All }
+    set_toml_string(source, "rules[$index].windows", windows.to_str())?
+}
+
 priv fn RuleEdit.read_rules(root: toml.Value) -> Vec<RuleEntry> fails { Error } {
     let .Some(rules_value) = root.get("rules") else {
         return []
@@ -182,15 +199,7 @@ priv fn RuleEdit.read_rules(root: toml.Value) -> Vec<RuleEntry> fails { Error } 
             .Some(value) => .Some(decode_toml_workspace_id(value, "rules.workspace")?)
             .None => .None
         }
-        let disposition = validate_rule_action(action_name, workspace)?
-        let action: spaceman.RuleAction = match disposition {
-            .Route(target) => .Route { workspace: target }
-            .Floating => .Float
-            .Pinned => .Pin
-            .Tiled => .Tile
-            .Ignored => .Ignore
-            .Managed => fail Error { kind: .Invalid, message: "unexpected managed window rule action" }
-        }
+        let action = validate_rule_action(action_name, workspace)?
         let every_window = match item.get("windows") {
             .Some(.Str(scope)) => scope == "all"
             _ => false
@@ -252,16 +261,6 @@ priv fn RuleEdit.find_matching_rule(
     .None
 }
 
-priv fn RuleEdit.rule_action_name(action: spaceman.RuleAction) -> str {
-    match action {
-        .Route => "route"
-        .Float => "float"
-        .Pin => "pin"
-        .Tile => "tile"
-        .Ignore => "ignore"
-    }
-}
-
 priv fn RuleEdit.rule_fields(
     bundle_id: str,
     title_contains: Option<str>,
@@ -273,8 +272,8 @@ priv fn RuleEdit.rule_fields(
     if title_contains is .Some(filter) {
         fields.push(("title_contains", toml.format_toml_string(filter)))
     }
-    fields.push(("action", toml.format_toml_string(RuleEdit.rule_action_name(action))))
-    if action is .Route { workspace } {
+    fields.push(("action", toml.format_toml_string(action.to_str())))
+    if action.workspace() is .Some(workspace) {
         fields.push(("workspace", format_workspace_literal(workspace)))
     }
     fields
@@ -285,12 +284,11 @@ priv fn RuleEdit.set_rule_action(
     index: u64,
     action: spaceman.RuleAction,
 ) -> str fails { Error } {
-    let name = RuleEdit.rule_action_name(action)
-    let next = set_toml_string(source, "rules[$index].action", name)?
-    match action {
-        .Route { workspace } =>
+    let next = set_toml_string(source, "rules[$index].action", action.to_str())?
+    match action.workspace() {
+        .Some(workspace) =>
             set_toml_raw(next, "rules[$index].workspace", format_workspace_literal(workspace))?
-        .Float | .Pin | .Tile | .Ignore => {
+        .None => {
             let without_workspace = remove_path(next, "rules[$index].workspace", TOML_SPEC)?
             remove_path(without_workspace, "rules[$index].windows", TOML_SPEC)?
         }

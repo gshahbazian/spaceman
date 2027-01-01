@@ -40,7 +40,7 @@ static const SmSearchSpec kSmSearchSpecs[] = {
     { 2, "per-display-workspaces", "Separate workspaces per display", "Workspaces", "monitor screen display per display" },
     { 2, "displays", "Workspace displays", "Workspaces", "assign monitor monitors display move launch apps open" },
     { 3, "rules", "Apps by workspace", "Rules", "rules route assign app workspace map" },
-    { 3, "rules-floating", "Floating apps", "Rules", "float pin ignore rules floating" },
+    { 3, "rules-floating", "Rules without a workspace", "Rules", "auto float tile pin ignore rules floating" },
     { 3, "rules-defaults", "Floating by default", "Rules", "default float tile pin utilities" },
     { 4, "hotkeys", "Workspace shortcuts", "Shortcuts", "modifier option hyper keys hotkeys keybindings control" },
     { 4, "option-key", "Option key", "Shortcuts", "left right both option alt altgr accents symbols option_key" },

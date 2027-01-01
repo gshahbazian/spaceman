@@ -1361,12 +1361,12 @@ test "native settings action emitters round-trip and enforce limits" {
         }
         assert closed == .Closed
 
-        // ADD_RULE zeroes workspace byte for non-route actions and preserves it for ROUTE.
+        // ADD_RULE preserves the workspace byte for an action that can take one.
         let add_float = Vec.with_capacity_u8(64u64)
         wire_write_str(mut add_float, "com.example.app")
         wire_write_optional_str(mut add_float, .Some("Docs"))
         wire_write_u8(mut add_float, SM_SETTINGS_RULE_FLOAT)
-        wire_write_u8(mut add_float, 5u8)
+        wire_write_u8(mut add_float, 3u8)
         assert TestNative.test_settings_emit_action(
             SM_SETTINGS_CMD_ADD_RULE,
             add_float,
@@ -1380,7 +1380,7 @@ test "native settings action emitters round-trip and enforce limits" {
             mut out,
             mut out_len,
         ) == SM_OK
-        assert out[out_len - 1u64] == 0u8
+        assert out[out_len - 1u64] == 3u8
         let .Ok(decoded_add) = try settings_decode_action(out[0u64..out_len]) else {
             assert false
             return
@@ -1388,7 +1388,7 @@ test "native settings action emitters round-trip and enforce limits" {
         assert decoded_add == .AddRule {
             bundle_id: "com.example.app"
             title_contains: .Some("Docs")
-            action: .Float
+            action: .Float { workspace: .Some(spaceman.WorkspaceId.three()) }
         }
 
         // RECORD_SHORTCUT masks unknown modifier bits (0xFF -> 0x0F).

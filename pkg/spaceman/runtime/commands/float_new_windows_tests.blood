@@ -1272,3 +1272,67 @@ test "float_new_windows: setup tour arrange keeps off center float owned under f
         assert runtime.workspaces.floating_workspace_of(win) == .Some(one)
     }
 }
+
+test "float_new_windows: workspace and behavior are independent under float new windows" {
+    let two = spaceman.WorkspaceId.two()
+    let cases: [(str, str, bool, bool); 6] = [
+        ("auto", "com.example.App", true, true),
+        ("auto", "com.example.App", false, false),
+        ("auto", "com.apple.Stickies", true, false),
+        ("tile", "com.example.App", false, true),
+        ("float", "com.example.App", true, false),
+        ("route", "com.example.App", true, false),
+    ]
+    for (action, bundle_id, resizable, tiled) in cases {
+        provide { Backend.Memory } {
+            Backend.TestControl.reset_state()
+            let window = FloatNewWindowsSuite.app_window(1, 10)
+            let observed = test_observed(window, test_frame(1))
+            observed.resizable = resizable
+            Backend.TestControl.set_frame(window, test_frame(1))
+            FloatNewWindowsSuite.set_observation(1, [
+                FloatNewWindowsSuite.complete_app(window.app, bundle_id, .None, [observed]),
+            ])
+            let runtime = test_runtime()
+            runtime.config = FloatNewWindowsSuite.float_default_config(
+                "[[rules]]\nbundle_id = \"$bundle_id\"\naction = \"$action\"\nworkspace = 2\n",
+            )
+            let _ = test_cycle_ok(mut runtime, test_outputs())
+            let home = if tiled {
+                runtime.workspaces.workspace_of(window)
+            } else {
+                runtime.workspaces.floating_workspace_of(window)
+            }
+            assert home == .Some(two)
+        }
+    }
+}
+
+test "float_new_windows: auto classifies the main window and a panel of one app" {
+    let destinations: [(str, spaceman.WorkspaceId); 2] = [
+        ("", spaceman.WorkspaceId.one()),
+        ("workspace = 2\nwindows = \"all\"", spaceman.WorkspaceId.two()),
+    ]
+    for (destination, home) in destinations {
+        provide { Backend.Memory } {
+            Backend.TestControl.reset_state()
+            let main = FloatNewWindowsSuite.app_window(1, 10)
+            let panel = FloatNewWindowsSuite.app_window(1, 11)
+            Backend.TestControl.set_frame(main, test_frame(1))
+            Backend.TestControl.set_frame(panel, test_frame(2))
+            FloatNewWindowsSuite.set_observation(1, [
+                FloatNewWindowsSuite.complete_app(main.app, "com.example.App", .None, [
+                    test_observed(main, test_frame(1)),
+                    FloatNewWindowsSuite.fixed_observed(panel, test_frame(2)),
+                ]),
+            ])
+            let runtime = test_runtime()
+            runtime.config = FloatNewWindowsSuite.float_default_config(
+                "[[rules]]\nbundle_id = \"com.example.App\"\naction = \"auto\"\n$destination\n[[rules]]\nbundle_id = \"com.example.App\"\naction = \"tile\"\n",
+            )
+            let _ = test_cycle_ok(mut runtime, test_outputs())
+            assert runtime.workspaces.workspace_of(main) == .Some(home)
+            assert runtime.workspaces.floating_workspace_of(panel) == .Some(home)
+        }
+    }
+}

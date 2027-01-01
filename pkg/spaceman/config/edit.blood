@@ -57,6 +57,7 @@ pub enum Edit {
     SetAppWideRule { bundle_id: str, action: Option<spaceman.RuleAction> }
     AddRule { bundle_id: str, title_contains: Option<str>, action: spaceman.RuleAction }
     UpdateRule { index: u64, revision: u64, title_filter: spaceman.TitleFilterUpdate, action: spaceman.RuleAction }
+    ToggleRuleWindows { index: u64, revision: u64 }
     RemoveRule { index: u64, revision: u64 }
     SetDefaultFloat { bundle_id: str, mode: spaceman.DefaultFloatMode }
     SetSwipeMode { fingers: Option<spaceman.Fingers> }
@@ -169,6 +170,8 @@ pub fn apply_edit(source: str, edit: Edit) -> EditedConfig fails { Error } {
             apply_add_rule(source, bundle_id, title_contains, action)?
         .UpdateRule { index, revision, title_filter, action } =>
             apply_update_rule(source, index, revision, title_filter, action)?
+        .ToggleRuleWindows { index, revision } =>
+            apply_toggle_rule_windows(source, index, revision)?
         .RemoveRule { index, revision } =>
             apply_remove_rule(source, index, revision)?
         .SetDefaultFloat { bundle_id, mode } => {

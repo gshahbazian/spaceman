@@ -341,14 +341,15 @@ priv fn WireFuzz.write_fingerprint(
 }
 
 priv fn WireFuzz.build_rule_action(mut tape: std.Tape) -> (u8, u8, spaceman.RuleAction) {
-    match tape.pick(5u64) {
-        0 => {
-            let workspace = WireFuzz.workspace(mut tape)
-            (SM_SETTINGS_RULE_ROUTE, workspace.unique_key(), .Route { workspace })
-        }
-        1 => (SM_SETTINGS_RULE_FLOAT, 0u8, .Float)
+    let target = WireFuzz.workspace(mut tape)
+    let workspace: Option<spaceman.WorkspaceId> = if tape.bool() { .Some(target) } else { .None }
+    let raw_workspace = if workspace.is_some() { target.unique_key() } else { 0u8 }
+    match tape.pick(6u64) {
+        0 => (SM_SETTINGS_RULE_ROUTE, target.unique_key(), .Route { workspace: target })
+        1 => (SM_SETTINGS_RULE_FLOAT, raw_workspace, .Float { workspace })
         2 => (SM_SETTINGS_RULE_PIN, 0u8, .Pin)
-        3 => (SM_SETTINGS_RULE_TILE, 0u8, .Tile)
+        3 => (SM_SETTINGS_RULE_TILE, raw_workspace, .Tile { workspace })
+        4 => (SM_SETTINGS_RULE_AUTO, raw_workspace, .Auto { workspace })
         _ => (SM_SETTINGS_RULE_IGNORE, 0u8, .Ignore)
     }
 }
@@ -480,6 +481,12 @@ priv fn WireFuzz.build_settings_action(
             .Set { value: title_contains }
         }
         .UpdateRule { index, revision, title_filter, action }
+    } else if tag == SM_SETTINGS_CMD_TOGGLE_RULE_WINDOWS {
+        let index = WireFuzz.u32_value(mut tape)
+        let revision = WireFuzz.u64_value(mut tape)
+        wire_write_u32(mut out, index)
+        wire_write_u64(mut out, revision)
+        .ToggleRuleWindows { index, revision }
     } else if tag == SM_SETTINGS_CMD_REMOVE_RULE {
         let index = WireFuzz.u32_value(mut tape)
         let revision = WireFuzz.u64_value(mut tape)
@@ -1012,8 +1019,8 @@ priv fn WireFuzz.check_events_roundtrip(mut tape: std.Tape, mut samples: Vec<Vec
     events_test_push_frame(mut ring, SM_EVENT_OVERLAY_ACTION, p_ov)
     samples.push(move p_ov)
 
-    // 8. SettingsAction (random tag inside batch; all 42 tags checked directly below)
-    let batch_tag = (1u64 + tape.pick(42u64)).to_u8()
+    // 8. SettingsAction (random tag inside batch; all 43 tags checked directly below)
+    let batch_tag = (1u64 + tape.pick(43u64)).to_u8()
     let (p_set, exp_set) = WireFuzz.build_settings_action(mut tape, batch_tag)
     events_test_push_frame(mut ring, SM_EVENT_SETTINGS_ACTION, p_set)
     samples.push(move p_set)
@@ -1117,8 +1124,8 @@ priv fn WireFuzz.check_events_roundtrip(mut tape: std.Tape, mut samples: Vec<Vec
     if events_decode_batch(0u32, 0u32, WireFuzz.with_trailing(ring, tail)).malformed != 1u32 { return false }
     samples.push(move ring)
 
-    // Exhaustively round-trip all 42 settings action tags + exact framing.
-    for raw_tag in 1u64..43u64 {
+    // Exhaustively round-trip all 43 settings action tags + exact framing.
+    for raw_tag in 1u64..44u64 {
         let (encoded, expected) = WireFuzz.build_settings_action(mut tape, raw_tag.to_u8())
         let .Ok(decoded) = try settings_decode_action(encoded) else { return false }
         if decoded != expected { return false }

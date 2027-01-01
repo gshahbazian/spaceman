@@ -87,13 +87,10 @@ pub fn format_rule_summary(rule: spaceman.config.RuleDocument) -> str {
         let quoted = spaceman.format_debug_str(part)
         matchers.push("title_contains=$quoted")
     }
-    let target = if rule.action == "route" {
-        match rule.workspace {
-            .Some(workspace) => "workspace $workspace"
-            .None => rule.action.clone()
-        }
-    } else {
-        rule.action.clone()
+    let target = match rule.workspace {
+        .Some(workspace) if rule.action == "route" => "workspace $workspace"
+        .Some(workspace) => "${rule.action} on workspace $workspace"
+        .None => rule.action.clone()
     }
     let joined = std.text.join(matchers, " ")
     if rule.windows is .Some(windows) {

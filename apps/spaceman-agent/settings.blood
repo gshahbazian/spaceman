@@ -415,8 +415,8 @@ priv fn settings_build_default_floats(
         let state: spaceman.macos.SettingsWindow.DefaultFloatState =
             match spaceman.config.app_wide_rule(rules, bundle_id) {
                 .None => .Float
-                .Some(.Tile) => .Tile
-                .Some(.Float) | .Some(.Pin) | .Some(.Route) | .Some(.Ignore) => .Other
+                .Some(.Tile { workspace: .None }) => .Tile
+                .Some(_) => .Other
             }
         out.push(spaceman.macos.SettingsWindow.DefaultFloat {
             bundle_id: bundle_id.clone()

@@ -117,8 +117,8 @@ impl std.Default for Config {
 @derive(Eq, Show)
 priv struct WindowRule {
     priv matcher: WindowMatcher
-    priv action: spaceman.WindowDisposition
-    /// `windows = "all"`: a `route` rule that routes every new window of its app.
+    priv patch: spaceman.DispositionPatch
+    /// `windows = "all"`: a workspace rule that routes every new window of its app.
     priv every_window: bool
 }
 
@@ -306,28 +306,26 @@ pub fn validate_bundle_id(bundle_id: str) fails { Error } {
 priv fn validate_rule_action(
     action: str,
     workspace: Option<spaceman.WorkspaceId>,
-) -> spaceman.WindowDisposition fails { Error } {
-    if action == "float" {
-        if workspace.is_some() { fail Error { kind: .Invalid, message: "float rule cannot specify workspace" } }
-        .Floating
-    } else if action == "pin" {
-        if workspace.is_some() { fail Error { kind: .Invalid, message: "pin rule cannot specify workspace" } }
-        .Pinned
-    } else if action == "ignore" {
-        if workspace.is_some() { fail Error { kind: .Invalid, message: "ignore rule cannot specify workspace" } }
-        .Ignored
-    } else if action == "tile" {
-        if workspace.is_some() { fail Error { kind: .Invalid, message: "tile rule cannot specify workspace" } }
-        .Tiled
-    } else if action == "route" {
-        match workspace {
-            .Some(target) => .Route(target)
+) -> spaceman.RuleAction fails { Error } {
+    let parsed: spaceman.RuleAction = match action {
+        "auto" => .Auto { workspace }
+        "float" => .Float { workspace }
+        "tile" => .Tile { workspace }
+        "pin" => .Pin
+        "ignore" => .Ignore
+        "route" => match workspace {
+            .Some(target) => .Route { workspace: target }
             .None => fail Error { kind: .Invalid, message: "route rule requires workspace" }
         }
-    } else {
-        let quoted = spaceman.format_debug_str(action)
-        fail Error { kind: .Invalid, message: "unknown window rule action $quoted" }
+        _ => {
+            let quoted = spaceman.format_debug_str(action)
+            fail Error { kind: .Invalid, message: "unknown window rule action $quoted" }
+        }
     }
+    if workspace.is_some() && parsed.workspace().is_none() {
+        fail Error { kind: .Invalid, message: "$action rule cannot specify workspace" }
+    }
+    parsed
 }
 
 /// Strictly parses and validates a `config.toml` document.
@@ -365,7 +363,7 @@ pub fn Config.from_document(move raw: Document) -> Config fails { Error } {
             }
         }
         let action = validate_rule_action(rule.action, rule.workspace)?
-        if rule.windows.is_some() && !(action is .Route(_)) {
+        if rule.windows.is_some() && rule.workspace.is_none() {
             let action_name = rule.action
             fail Error { kind: .Invalid, message: "$action_name rule cannot specify windows" }
         }
@@ -379,7 +377,7 @@ pub fn Config.from_document(move raw: Document) -> Config fails { Error } {
                 title: move rule.title
                 title_contains: move lowered_contains
             }
-            action
+            patch: spaceman.DispositionPatch.from_rule(action)
             every_window: rule.windows == .Some(.All)
         })
     }
@@ -512,7 +510,7 @@ pub fn Config.has_rules(config: Config) -> bool {
 
 /// Whether any rule ignores windows. Built-in defaults never do.
 pub fn Config.has_ignore_rules(config: Config) -> bool {
-    config.rules.any { rule => rule.action == .Ignored }
+    config.rules.any { rule => rule.patch.is_ignored() }
 }
 
 /// Whether some rule that can match `bundle_id`'s windows looks at titles, so a window's
@@ -677,7 +675,7 @@ pub fn Config.patch(
     window: spaceman.ObservedWindow,
 ) -> spaceman.DispositionPatch {
     let rule = match config.matching_rule_index(bundle_id, window) {
-        .Some(index) => spaceman.DispositionPatch.from_disposition(config.rules[index].action)
+        .Some(index) => config.rules[index].patch
         .None => spaceman.DispositionPatch.none()
     }
     rule.over(spaceman.DispositionPatch.for_bundle(bundle_id))
@@ -689,14 +687,14 @@ pub fn Config.bundle_patch(config: Config, bundle_id: str) -> spaceman.Dispositi
     let rule = spaceman.DispositionPatch.none()
     for candidate in config.rules {
         if !candidate.matcher.matches_titles() && candidate.matcher.matches_bundle(bundle_id) {
-            rule = spaceman.DispositionPatch.from_disposition(candidate.action)
+            rule = candidate.patch
             break
         }
     }
     rule.over(spaceman.DispositionPatch.for_bundle(bundle_id))
 }
 
-/// Whether the `route` rule matching `window` routes it even when its app already has a window:
+/// Whether the workspace rule matching `window` routes it even when its app already has a window:
 /// a title-matched route, or one with `windows = "all"`. Reads `window.title` in memory only.
 pub fn Config.routes_every_window(
     config: Config,
@@ -705,10 +703,10 @@ pub fn Config.routes_every_window(
 ) -> bool {
     let .Some(index) = config.matching_rule_index(bundle_id, window) else { return false }
     let rule = config.rules[index]
-    (rule.action is .Route(_)) && (rule.matcher.matches_titles() || rule.every_window)
+    rule.patch.home.is_some() && (rule.matcher.matches_titles() || rule.every_window)
 }
 
-/// Whether `window` matched a title-specific `route` rule rather than a bundle-level one.
+/// Whether `window` matched a title-specific workspace rule rather than a bundle-level one.
 /// Reads `window.title` in memory only.
 pub fn Config.matches_title_route(
     config: Config,
@@ -717,7 +715,7 @@ pub fn Config.matches_title_route(
 ) -> bool {
     let .Some(index) = config.matching_rule_index(bundle_id, window) else { return false }
     let rule = config.rules[index]
-    (rule.action is .Route(_)) && rule.matcher.matches_titles()
+    rule.patch.home.is_some() && rule.matcher.matches_titles()
 }
 
 /// Configured display selector for `workspace`, or its built-in default assignment.
@@ -845,7 +843,7 @@ pub fn Config.set_workspace_monitor(
 
 /// Whether any `[[rules]]` entry routes windows to `workspace`.
 pub fn Config.has_workspace_route(config: Config, workspace: spaceman.WorkspaceId) -> bool {
-    config.rules.any { rule => rule.action == .Route(workspace) }
+    config.rules.any { rule => rule.patch.home == .Some(workspace) }
 }
 
 /// Named workspaces (`A..=Z`) referenced by `[[workspaces]]` monitors, launch-only
@@ -867,7 +865,7 @@ pub fn Config.named_workspaces(config: Config) -> Vec<spaceman.WorkspaceId> {
         }
     }
     for rule in config.rules {
-        if rule.action is .Route(workspace) {
+        if rule.patch.home is .Some(workspace) {
             if workspace.letter().is_some() {
                 out.push(workspace)
             }

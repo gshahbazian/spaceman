@@ -58,6 +58,9 @@
 }
 
 - (NSString *)primaryLabel {
+    if (self.assignment != nil) {
+        return @"Set workspace";
+    }
     return [self isAdding] ? @"Add" : @"Save";
 }
 
@@ -167,7 +170,11 @@
 
 - (void)refilter {
     if (self.kind != SmSettingsModalSearch) {
-        self.duplicate = sm_settings_rules_duplicate(self.root.model, self.rule, [self targetBundle], [self currentText]);
+        BOOL routing = [self isAdding] && self.addAction == SM_SETTINGS_RULE_ROUTE;
+        self.assignment = routing
+            ? sm_settings_rules_assignable(self.root.model, self.bundleId, [self currentText]) : nil;
+        self.duplicate = self.assignment == nil
+            && sm_settings_rules_duplicate(self.root.model, self.rule, [self targetBundle], [self currentText]);
         [self setNeedsDisplay:YES];
         return;
     }
@@ -236,9 +243,14 @@
         return;
     }
     SmSettingsRootView *root = self.root;
-    BOOL queued = [self isAdding]
-        ? sm_settings_rules_add_filtered(self.bundleId, [self currentText], self.addAction, self.addWorkspace)
-        : sm_settings_rules_commit_filter(root.model, self.rule, [self currentText]);
+    BOOL queued;
+    if (self.assignment != nil) {
+        queued = sm_settings_rules_assign_workspace(root.model, self.assignment, self.addWorkspace);
+    } else if ([self isAdding]) {
+        queued = sm_settings_rules_add_filtered(self.bundleId, [self currentText], self.addAction, self.addWorkspace);
+    } else {
+        queued = sm_settings_rules_commit_filter(root.model, self.rule, [self currentText]);
+    }
     if (!queued) {
         /* Nothing was sent: keep the text so it can be retried. */
         NSBeep();
@@ -434,6 +446,10 @@
         sm_settings_text(why, noteFont, pal.danger, note, SmSettingsAlignLeft);
     } else if ([self tooLong]) {
         sm_settings_text(@"That's too long for a title filter", noteFont, pal.danger, note, SmSettingsAlignLeft);
+    } else if (self.assignment != nil) {
+        NSString *keep = [NSString stringWithFormat:@"Sets the workspace of the existing rule and keeps %@",
+                          sm_settings_rule_behavior(self.assignment.action)];
+        sm_settings_text(keep, noteFont, pal.label_tertiary, note, SmSettingsAlignLeft);
     } else {
         NSString *hint = (self.isAdding || rule.titleContains.length > 0) ? @"Leave empty to match every window of this app"
                                                                           : @"Matches windows whose title includes this text";

@@ -410,7 +410,7 @@ void sm_settings_build_update_rule(
     SmBuf *b, uint32_t index, uint64_t revision, NSString *title_contains,
     uint8_t action, uint8_t ws, uint8_t keep_title
 );
-void sm_settings_build_remove_rule(SmBuf *b, uint32_t index, uint64_t revision);
+void sm_settings_build_rule_command(SmBuf *b, uint8_t command, uint32_t index, uint64_t revision);
 /* Pushes `b` (priority) when valid and frees it. */
 bool sm_settings_buf_send(SmBuf *b);
 
@@ -772,6 +772,12 @@ NSString *sm_settings_pane_symbol(NSInteger pane);
 
 /* Rules helpers shared with the root view's Title contains modal. */
 NSString *sm_settings_rule_app_name(SmSettingsRule *rule);
+/* "Auto", "Tile", "Float", "Pinned", "Ignored", or nil for a plain route. */
+NSString *sm_settings_rule_behavior(uint8_t action);
+/* The rule covering exactly these windows whose behavior can take a workspace, or nil. */
+SmSettingsRule *sm_settings_rules_assignable(SmSettingsModel *model, NSString *bundle_id, NSString *value);
+/* Sends `rule` to `workspace`, keeping its behavior. */
+BOOL sm_settings_rules_assign_workspace(SmSettingsModel *model, SmSettingsRule *rule, uint8_t workspace);
 /* True when submitting `value` would collide with another rule for `bundle_id`
  * (case-insensitive): the same title filter, or a second app-wide rule when `value` is
  * empty. `rule` is the rule being edited (nil when adding). */
@@ -820,6 +826,8 @@ typedef NS_ENUM(NSInteger, SmSettingsModalKind) {
 @property(nonatomic, assign) uint8_t addAction;
 @property(nonatomic, assign) uint8_t addWorkspace;
 @property(nonatomic, assign) BOOL duplicate;
+/* Add mode: the rule that already covers these windows and can take the workspace, or nil. */
+@property(nonatomic, strong) SmSettingsRule *assignment;
 @property(nonatomic, strong) NSTrackingArea *trackingArea;
 - (void)installFieldIfNeeded;
 /* Restyles the field and its live field editor (text, caret, placeholder) from `root.pal`. */

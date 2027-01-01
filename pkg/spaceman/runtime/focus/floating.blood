@@ -1,0 +1,155 @@
+/// Focus-only neighbors for floating windows (`[labs] focus_floating_windows`). Each float's center
+/// places it beside a tile in that tile's parent split. A float is never bound to a real slot:
+/// directional moves and the saved layout still see only tiles.
+namespace spaceman.runtime
+
+priv fn focus_floating_tiles(
+    mut runtime: WorkspaceRuntime,
+    outputs: DisplayOutputs,
+    tiles: [spaceman.NavigationTile],
+    frames: std.BTreeMap<u32, spaceman.Rect>,
+) -> Vec<spaceman.NavigationTile> needs { Backend } {
+    let live: Vec<spaceman.NavigationTile> = []
+    for tile in tiles {
+        if park_table_contains(runtime.parked, tile.window) {
+            continue
+        }
+        if frames.contains(tile.window.window_id) || !Backend.confirms_set_aside(tile.window) {
+            live.push(tile)
+        }
+    }
+    let result: Vec<spaceman.NavigationTile> = []
+    let visible = visible_workspaces(runtime, outputs)
+    for resolved in visible {
+        let workspace = resolved.workspace
+        let display = layout_settings(runtime, resolved.output).usable()
+        let floats = FloatingFocus.shown_on(runtime, workspace, display, frames)
+        if floats.is_empty() {
+            continue
+        }
+        let groups: Vec<Vec<spaceman.NavigationTile>> = []
+        for tile in live {
+            if tile.workspace == workspace {
+                groups.push([tile])
+            }
+        }
+        live.retain { tile => tile.workspace != workspace }
+        let engine = runtime.workspaces.engine(workspace)
+        if groups.is_empty() {
+            result.append_move(FloatingFocus.order(floats.view_of(), display, engine.root_axis(), .None))
+            continue
+        }
+        for float in floats {
+            groups[FloatingFocus.closest_group(groups.view_of(), float.frame)].push(float)
+        }
+        for group in groups {
+            let anchor = group[0]
+            let axis = match engine.slot_for_window(anchor.window) {
+                .Some(slot) => engine.parent_axis(slot) ?? engine.root_axis()
+                .None => engine.root_axis()
+            }
+            result.append_move(FloatingFocus.order(
+                group.view_of(),
+                anchor.frame,
+                axis,
+                .Some(anchor.window.window_id),
+            ))
+        }
+    }
+    result.append_move(move live)
+    result
+}
+
+@derive(Copy)
+priv struct FloatingFocus {
+}
+
+priv fn FloatingFocus.shown_on(
+    runtime: WorkspaceRuntime,
+    workspace: spaceman.WorkspaceId,
+    display: spaceman.Rect,
+    frames: std.BTreeMap<u32, spaceman.Rect>,
+) -> Vec<spaceman.NavigationTile> {
+    let floats: Vec<spaceman.NavigationTile> = []
+    for (window, home) in runtime.workspaces.floating_entries() {
+        if home != workspace || park_table_contains(runtime.parked, window) {
+            continue
+        }
+        let .Some(frame) = frames.get_cloned(window.window_id) else {
+            continue
+        }
+        let (width, height) = frame.overlap(display)
+        if width > 0 && height > 0 {
+            floats.push(spaceman.NavigationTile { window, workspace, frame, display: .Some(display) })
+        }
+    }
+    floats
+}
+
+/// A center in a gap or beyond the display edge belongs to the closest tile's cell.
+priv fn FloatingFocus.closest_group(
+    groups: [Vec<spaceman.NavigationTile>],
+    frame: spaceman.Rect,
+) -> u64 {
+    let closest: u64 = 0
+    let shortest = std.i64.MAX
+    for index in 0..groups.len() {
+        let distance = FloatingFocus.distance_to_cell(frame, groups[index][0].frame)
+        if distance < shortest {
+            shortest = distance
+            closest = index
+        }
+    }
+    closest
+}
+
+priv fn FloatingFocus.distance_to_cell(frame: spaceman.Rect, cell: spaceman.Rect) -> i64 {
+    let (x, y) = rect_center(frame)
+    let dx = x.to_i64() - std.num.clamp(x.to_i64(), cell.x.to_i64(), (cell.x + cell.width).to_i64())
+    let dy = y.to_i64() - std.num.clamp(y.to_i64(), cell.y.to_i64(), (cell.y + cell.height).to_i64())
+    dx * dx + dy * dy
+}
+
+/// Orders `group` by center along `axis` and subdivides only the navigation copy of `cell`, so the
+/// ordinary edge search can step through even completely overlapping windows.
+priv fn FloatingFocus.order(
+    group: [spaceman.NavigationTile],
+    cell: spaceman.Rect,
+    axis: spaceman.Axis,
+    anchor: Option<u32>,
+) -> Vec<spaceman.NavigationTile> {
+    let ordered = group.to_vec()
+    ordered.sort_by_key { tile =>
+        let window_id = tile.window.window_id
+        let twice_center = match axis {
+            .Horizontal => 2 * tile.frame.x.to_i64() + tile.frame.width.to_i64()
+            .Vertical => 2 * tile.frame.y.to_i64() + tile.frame.height.to_i64()
+        }
+        let after_anchor = if anchor == .Some(window_id) { 0u32 } else { 1u32 }
+        (twice_center, after_anchor, window_id)
+    }
+    let count = ordered.len().to_i32()
+    let index: i32 = 0
+    for tile in mut ordered {
+        tile.frame = match axis {
+            .Horizontal => {
+                let (offset, width) = FloatingFocus.portion(cell.width, count, index)
+                spaceman.Rect { x: cell.x + offset, width, ..cell }
+            }
+            .Vertical => {
+                let (offset, height) = FloatingFocus.portion(cell.height, count, index)
+                spaceman.Rect { y: cell.y + offset, height, ..cell }
+            }
+        }
+        index = index + 1
+    }
+    ordered
+}
+
+/// The offset and length of part `index` when `length` is split into `count` parts.
+priv fn FloatingFocus.portion(length: i32, count: i32, index: i32) -> (i32, i32) {
+    let step = length / count
+    let remainder = length % count
+    let extra: i32 = if index < remainder { 1 } else { 0 }
+    (step * index + std.num.min(index, remainder), step + extra)
+}

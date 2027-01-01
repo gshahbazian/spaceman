@@ -24,7 +24,7 @@ priv fn focus_relative(
             .None => []
         }
     let origin = current_focus(mut runtime)
-    if origin is .Some(window) && runtime.workspaces.workspace_of(window).is_none() {
+    if origin is .Some(window) && focus_target_directional_workspace(runtime, window).is_none() {
         // A window reconciliation has not adopted yet may be a new tile. A failed refresh only
         // means navigating from where focus is now.
         match try cycle_workspace(mut runtime, outputs.clone()) {
@@ -66,7 +66,19 @@ priv fn focus_relative(
     }
 }
 
-/// The tile a directional focus command moves to from `origin`, the effective focus. `.None` when
+/// The visible workspace a directional focus command navigates `window` on: its tile workspace, or
+/// its floating home with `[labs] focus_floating_windows`.
+priv fn focus_target_directional_workspace(
+    runtime: WorkspaceRuntime,
+    window: spaceman.PhysicalWindowId,
+) -> Option<spaceman.WorkspaceId> {
+    if runtime.config.labs().focus_floating_windows {
+        return runtime.workspaces.workspace_of_any(window)
+    }
+    runtime.workspaces.workspace_of(window)
+}
+
+/// The window a directional focus command moves to from `origin`, the effective focus. `.None` when
 /// the command would request no window focus.
 priv fn focus_target(
     mut runtime: WorkspaceRuntime,
@@ -87,7 +99,7 @@ priv fn focus_destination(
     outputs: DisplayOutputs,
 ) -> Option<FocusDestination> needs { Backend } {
     let managed: Option<spaceman.WorkspaceId> = match origin {
-        .Some(window) => match runtime.workspaces.workspace_of(window) {
+        .Some(window) => match focus_target_directional_workspace(runtime, window) {
             .Some(workspace) if is_workspace_visible(runtime, workspace, outputs) => {
                 .Some(workspace)
             }
@@ -102,8 +114,8 @@ priv fn focus_destination(
             }
             focus_target_spatial_destination(mut runtime, focused, direction, outputs)
         }
-        // Focus is on a floating window, dialog, or popup, or nowhere: the key brings it back onto
-        // the tiles or reaches an adjacent display.
+        // Focus is outside the navigation set, or nowhere: the key brings it back onto the tiles or
+        // reaches an adjacent display.
         _ => focus_target_rescue_destination(mut runtime, origin, direction, outputs)
     }
 }
@@ -115,12 +127,26 @@ priv fn focus_target_spatial_destination(
     outputs: DisplayOutputs,
 ) -> Option<FocusDestination> needs { Backend } {
     let tiles = navigation_tiles(runtime, outputs)
+    let includes_floats = runtime.config.labs().focus_floating_windows
+    let snapshot = if includes_floats {
+        Backend.onscreen_window_frames()
+    } else {
+        Backend.window_server_frames()
+    }
+    if includes_floats {
+        if snapshot is .Some(onscreen) {
+            tiles = focus_floating_tiles(mut runtime, outputs, tiles.view_of(), onscreen)
+        }
+        if !(tiles.any { tile => tile.window == focused }) {
+            return focus_target_rescue_destination(mut runtime, .Some(focused), direction, outputs)
+        }
+    }
     let candidates = empty_display_targets(runtime, outputs, tiles.view_of())
     for tile in tiles {
         candidates.push(tile)
     }
-    let frames = match Backend.window_server_frames() {
-        .Some(snapshot) => move snapshot
+    let frames = match move snapshot {
+        .Some(known) => move known
         .None => std.BTreeMap.new<u32, spaceman.Rect>()
     }
     let eligible = spaceman.NavigationTile.bordering_accepted(

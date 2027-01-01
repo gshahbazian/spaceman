@@ -303,6 +303,7 @@ priv fn settings_lab_is_supported(feature: spaceman.LabFeature) -> bool {
         | .Scratchpad
         | .FullscreenIgnoresCaps
         | .FocusFollowsMouse
+        | .FocusFloatingWindows
         | .FocusBorder
         | .DimInactiveDisplays
         | .CommandTab
@@ -347,7 +348,7 @@ priv fn settings_lab_row(
     }
 }
 
-/// Builds the 8 rows of Settings > Labs (Activity is always in the sidebar so it has no row here).
+/// Builds the 9 rows of Settings > Labs (Activity is always in the sidebar so it has no row here).
 priv fn settings_build_labs(
     labs: spaceman.LabsConfig,
     modifier: spaceman.Modifiers,
@@ -381,6 +382,13 @@ priv fn settings_build_labs(
             group: "Focus"
             title: "Focus follows mouse"
             subtitle: "Focuses the tile under the pointer without clicking"
+        }),
+        settings_lab_row(labs, SettingsLabSpec {
+            feature: .FocusFloatingWindows
+            slug: "focus-floating-windows"
+            group: "Focus"
+            title: "Focus floating windows"
+            subtitle: "Includes floating windows when focusing left, right, up or down"
         }),
         settings_lab_row(labs, SettingsLabSpec {
             feature: .FocusBorder

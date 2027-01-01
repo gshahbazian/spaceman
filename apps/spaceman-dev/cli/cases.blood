@@ -326,7 +326,7 @@ priv fn CliCase.push_config_cases(mut cases: Vec<CliCase>, populated: str) {
     cases.push(CliCase { name: "config_show_unknown_effective_json", args: ["config", "show", "--effective", "--json"] })
 
     // config get (all settings, settings.gaps.*, labs.*, errors)
-    let get_keys: [str; 30] = [
+    let get_keys: [str; 31] = [
         "hud",
         "hud_style",
         "hud_position",
@@ -352,6 +352,7 @@ priv fn CliCase.push_config_cases(mut cases: Vec<CliCase>, populated: str) {
         "labs.scratchpad",
         "labs.activity",
         "labs.focus_follows_mouse",
+        "labs.focus_floating_windows",
         "labs.window_overlay",
         "labs.command_tab",
         "labs.swipe_scrub",

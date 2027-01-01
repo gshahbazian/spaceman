@@ -1,0 +1,134 @@
+/// Directional focus through floating windows (`[labs] focus_floating_windows`).
+namespace spaceman.runtime
+
+@derive(Copy)
+priv struct FocusFloatingSuite {
+}
+
+priv fn FocusFloatingSuite.setup() -> WorkspaceRuntime needs { Backend.TestControl } {
+    Backend.TestControl.reset_state()
+    test_runtime_with_config(
+        test_parse_config("version = 1\n[labs]\nfocus_floating_windows = true\n"),
+    )
+}
+
+priv fn FocusFloatingSuite.float(
+    mut runtime: WorkspaceRuntime,
+    id: u32,
+    workspace: spaceman.WorkspaceId,
+    rect: spaceman.Rect,
+) needs { Backend.TestControl } {
+    runtime.workspaces.own_floating(test_window(id), workspace)
+    Backend.TestControl.set_frame(test_window(id), rect)
+}
+
+priv fn FocusFloatingSuite.step(
+    mut runtime: WorkspaceRuntime,
+    direction: spaceman.Direction,
+    expected: u32,
+) needs { Backend, Backend.TestControl } {
+    assert (try focus_relative(mut runtime, direction, test_outputs())) is .Ok(_)
+    assert test_focused() == .Some(test_window(expected))
+}
+
+test "focus floating: overlapping floats follow centers and leave the layout alone" {
+    provide { Backend.Memory } {
+        let runtime = FocusFloatingSuite.setup()
+        let one = spaceman.WorkspaceId.one()
+        test_bind(mut runtime, one, test_window(50))
+        let before = navigation_tiles(runtime, test_outputs())
+        FocusFloatingSuite.float(mut runtime, 30, one, test_frame(290))
+        // The same center as the tile.
+        FocusFloatingSuite.float(mut runtime, 10, one, test_frame(300))
+        FocusFloatingSuite.float(mut runtime, 20, one, test_frame(310))
+        Backend.TestControl.set_focused(.Some(test_window(30)))
+        fake_update_state { mut s => s.stacking = .Some([20u32, 10u32, 30u32, 50u32]) }
+        FocusFloatingSuite.step(mut runtime, .Right, 50)
+        FocusFloatingSuite.step(mut runtime, .Right, 10)
+        FocusFloatingSuite.step(mut runtime, .Right, 20)
+        FocusFloatingSuite.step(mut runtime, .Left, 10)
+        FocusFloatingSuite.step(mut runtime, .Left, 50)
+        assert navigation_tiles(runtime, test_outputs()) == before
+    }
+}
+
+test "focus floating: floats alone skip hidden windows and cross displays at the edge" {
+    provide { Backend.Memory } {
+        let runtime = FocusFloatingSuite.setup()
+        let one = spaceman.WorkspaceId.one()
+        FocusFloatingSuite.float(mut runtime, 40, one, test_frame(0))
+        FocusFloatingSuite.float(mut runtime, 30, one, test_frame(50))
+        FocusFloatingSuite.float(mut runtime, 20, one, test_frame(50))
+        FocusFloatingSuite.float(mut runtime, 10, one, test_frame(25))
+        fake_update_state { mut s =>
+            let _ = s.ordered_out.insert(10u32)
+        }
+        FocusFloatingSuite.float(mut runtime, 55, test_ws(2), test_frame(30))
+        FocusFloatingSuite.float(mut runtime, 60, test_ws(6), test_frame(1050))
+        Backend.TestControl.set_focused(.Some(test_window(40)))
+        FocusFloatingSuite.step(mut runtime, .Right, 20)
+        FocusFloatingSuite.step(mut runtime, .Right, 30)
+        FocusFloatingSuite.step(mut runtime, .Right, 60)
+        FocusFloatingSuite.step(mut runtime, .Left, 30)
+    }
+}
+
+test "focus floating: a float overhanging the edge stays with its workspace" {
+    provide { Backend.Memory } {
+        let runtime = FocusFloatingSuite.setup()
+        let one = spaceman.WorkspaceId.one()
+        test_bind(mut runtime, one, test_window(10))
+        test_bind(mut runtime, one, test_window(20))
+        test_bind(mut runtime, test_ws(6), test_window(30))
+        FocusFloatingSuite.float(mut runtime, 40, one, test_frame(850))
+        Backend.TestControl.set_focused(.Some(test_window(20)))
+        assert focus_target(mut runtime, .Some(test_window(20)), .Right, test_outputs())
+            == .Some(test_window(40))
+        FocusFloatingSuite.step(mut runtime, .Right, 40)
+        FocusFloatingSuite.step(mut runtime, .Right, 30)
+        FocusFloatingSuite.step(mut runtime, .Left, 40)
+        FocusFloatingSuite.step(mut runtime, .Left, 20)
+    }
+}
+
+test "focus floating: a center over a nested vertical split uses up and down" {
+    provide { Backend.Memory } {
+        let runtime = FocusFloatingSuite.setup()
+        let one = spaceman.WorkspaceId.one()
+        for id in [10u32, 20u32, 30u32] {
+            test_bind(mut runtime, one, test_window(id))
+        }
+        runtime.workspaces.with_engine(one) { engine =>
+            assert engine.move_window_relative(test_window(30), test_window(20), .Down)
+        }
+        for tile in navigation_tiles(runtime, test_outputs()) {
+            if tile.window == test_window(20) {
+                let below = spaceman.Rect { y: tile.frame.y + 20, ..tile.frame }
+                FocusFloatingSuite.float(mut runtime, 40, one, below)
+            }
+        }
+        Backend.TestControl.set_focused(.Some(test_window(20)))
+        FocusFloatingSuite.step(mut runtime, .Down, 40)
+        FocusFloatingSuite.step(mut runtime, .Down, 30)
+        FocusFloatingSuite.step(mut runtime, .Up, 40)
+        FocusFloatingSuite.step(mut runtime, .Up, 20)
+    }
+}
+
+test "focus floating: off by default and missing frames keep tile navigation" {
+    provide { Backend.Memory } {
+        for lab in [false, true] {
+            let runtime = FocusFloatingSuite.setup()
+            if !lab {
+                runtime = test_runtime()
+            }
+            let one = spaceman.WorkspaceId.one()
+            test_bind(mut runtime, one, test_window(10))
+            test_bind(mut runtime, one, test_window(20))
+            FocusFloatingSuite.float(mut runtime, 30, one, test_frame(200))
+            Backend.TestControl.set_focused(.Some(test_window(10)))
+            fake_update_state { mut s => s.server_snapshot_unavailable = lab }
+            FocusFloatingSuite.step(mut runtime, .Right, 20)
+        }
+    }
+}

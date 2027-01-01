@@ -270,6 +270,11 @@ pub fn LayoutTree.root_axis(tree: LayoutTree) -> Axis {
     }
 }
 
+/// The axis of the split that directly holds `slot`.
+pub fn LayoutTree.parent_axis(tree: LayoutTree, slot: SlotId) -> Option<Axis> {
+    LayoutNode.parent_axis(tree.root, slot)
+}
+
 pub fn LayoutTree.sync(mut tree: LayoutTree, fallback_axis: Axis, slots: [Slot]) {
     let _ = tree.sync_near(fallback_axis, slots, .None, .Columns, Rect {})
 }
@@ -911,6 +916,21 @@ priv fn LayoutNode.insert_relative(
             (.Split { axis: parent_axis, auto_axis, children: move out }, inserted)
         }
     }
+}
+
+priv fn LayoutNode.parent_axis(node: LayoutNode, slot: SlotId) -> Option<Axis> {
+    let .Split { axis, children, .. } = node else {
+        return .None
+    }
+    for child in children {
+        if layout_node_is_leaf(child.node, slot) {
+            return .Some(axis)
+        }
+        if LayoutNode.parent_axis(child.node, slot) is .Some(nested) {
+            return .Some(nested)
+        }
+    }
+    .None
 }
 
 priv fn LayoutNode.leaf_weight(node: LayoutNode, slot: SlotId) -> Option<u32> {

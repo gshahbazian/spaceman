@@ -708,6 +708,11 @@ pub fn Engine.root_axis(engine: Engine) -> Axis {
     engine_with_display_layout(engine) { tree => tree.root_axis() }
 }
 
+/// The axis of the shown split that directly holds `slot`.
+pub fn Engine.parent_axis(engine: Engine, slot: SlotId) -> Option<Axis> {
+    engine_with_display_layout(engine) { tree => tree.parent_axis(slot) }
+}
+
 /// Each tile's slot, window and frame in `output`, in layout order.
 pub fn Engine.preview_placements(engine: Engine, output: Rect) -> Vec<Placement> {
     engine_placements_for_display(engine, engine.model, Settings.for_output(output))

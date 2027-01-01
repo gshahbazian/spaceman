@@ -11,6 +11,7 @@ pub struct LabsDocument {
     pub scratchpad: Option<bool> = .None
     pub activity: Option<bool> = .None
     pub focus_follows_mouse: Option<bool> = .None
+    pub focus_floating_windows: Option<bool> = .None
     pub window_overlay: Option<bool> = .None
     pub command_tab: Option<bool> = .None
     pub swipe_scrub: Option<bool> = .None
@@ -71,6 +72,7 @@ pub fn LabsDocument.from_config(config: spaceman.LabsConfig) -> LabsDocument {
         scratchpad: .Some(config.scratchpad)
         activity: .Some(config.activity)
         focus_follows_mouse: .Some(config.focus_follows_mouse)
+        focus_floating_windows: .Some(config.focus_floating_windows)
         window_overlay: .Some(config.window_overlay)
         command_tab: .Some(config.command_tab)
         swipe_scrub: .Some(config.swipe_scrub)
@@ -107,6 +109,7 @@ pub fn LabsDocument.active(document: LabsDocument) -> Option<LabsDocument> {
         scratchpad: document.scratchpad
         activity: document.activity
         focus_follows_mouse: document.focus_follows_mouse
+        focus_floating_windows: document.focus_floating_windows
         window_overlay: document.window_overlay
         command_tab: document.command_tab
         swipe_scrub: document.swipe_scrub
@@ -123,6 +126,7 @@ pub fn LabsDocument.get(document: LabsDocument, feature: spaceman.LabFeature) ->
         .Scratchpad => document.scratchpad
         .Activity => document.activity
         .FocusFollowsMouse => document.focus_follows_mouse
+        .FocusFloatingWindows => document.focus_floating_windows
         .WindowOverlay => document.window_overlay
         .CommandTab => document.command_tab
         .SwipeScrub => document.swipe_scrub
@@ -142,6 +146,7 @@ pub fn LabsDocument.set(
         .Scratchpad => document.scratchpad = value
         .Activity => document.activity = value
         .FocusFollowsMouse => document.focus_follows_mouse = value
+        .FocusFloatingWindows => document.focus_floating_windows = value
         .WindowOverlay => document.window_overlay = value
         .CommandTab => document.command_tab = value
         .SwipeScrub => document.swipe_scrub = value

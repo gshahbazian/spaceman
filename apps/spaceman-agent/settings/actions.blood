@@ -586,6 +586,7 @@ priv fn handle_settings_action(
                 .Scratchpad
                 | .Activity
                 | .FocusFollowsMouse
+                | .FocusFloatingWindows
                 | .WindowOverlay
                 | .CommandTab
                 | .SwipeScrub => .None

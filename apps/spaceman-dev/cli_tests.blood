@@ -121,9 +121,9 @@ test "parity-cli compares TOML 1.1 inline tables and hex escapes" {
     assert outcome.exact
 }
 
-test "parity-cli catalog has 196 unique cases and valid allowlist" {
+test "parity-cli catalog has 197 unique cases and valid allowlist" {
     let cases = cli_build_cases("version = 1\n", 1_700_000_000_000)
-    assert cases.len() == 196
+    assert cases.len() == 197
     let names = std.BTreeSet.new<str>()
     for item in cases {
         assert names.insert(item.name.clone())

@@ -179,6 +179,7 @@ test "settings_labs_list_and_supported_gate" {
     assert settings_supported_lab("scratchpad") == .Some(.Scratchpad)
     assert settings_supported_lab("fullscreen_ignores_caps") == .Some(.FullscreenIgnoresCaps)
     assert settings_supported_lab("focus_follows_mouse") == .Some(.FocusFollowsMouse)
+    assert settings_supported_lab("focus_floating_windows") == .Some(.FocusFloatingWindows)
     assert settings_supported_lab("activity") == .Some(.Activity)
     assert settings_supported_lab("focus_border") == .Some(.FocusBorder)
     assert settings_supported_lab("dim_inactive_displays") == .Some(.DimInactiveDisplays)
@@ -190,7 +191,7 @@ test "settings_labs_list_and_supported_gate" {
         spaceman.LabsConfig { window_overlay: true },
         spaceman.Modifiers.OPTION,
     )
-    assert rows.len() == 8u64
+    assert rows.len() == 9u64
     assert rows[0].key == "window_overlay" && rows[0].enabled && rows[0].supported
     assert rows[0].subtitle == "Hold ⌥⇧ over a window to move, float, pin, or swap it"
     assert rows[1].key == "scratchpad" && !rows[1].enabled && rows[1].supported
@@ -202,10 +203,11 @@ test "settings_labs_list_and_supported_gate" {
         && !rows[2].enabled
         && rows[2].supported
     assert rows[3].key == "focus_follows_mouse" && rows[3].supported
-    assert rows[4].key == "focus_border" && rows[4].supported && rows[4].group == "Focus"
-    assert rows[5].key == "dim_inactive_displays" && rows[5].supported && rows[5].group == "Focus"
-    assert rows[6].key == "command_tab" && rows[6].supported && rows[6].group == "Switching"
-    assert rows[7].key == "swipe_scrub" && rows[7].supported && rows[7].group == "Switching"
+    assert rows[4].key == "focus_floating_windows" && rows[4].supported && rows[4].group == "Focus"
+    assert rows[5].key == "focus_border" && rows[5].supported && rows[5].group == "Focus"
+    assert rows[6].key == "dim_inactive_displays" && rows[6].supported && rows[6].group == "Focus"
+    assert rows[7].key == "command_tab" && rows[7].supported && rows[7].group == "Switching"
+    assert rows[8].key == "swipe_scrub" && rows[8].supported && rows[8].group == "Switching"
     let enabled_rows = settings_build_labs(
         spaceman.LabsConfig { fullscreen_ignores_caps: true },
         spaceman.Modifiers.OPTION,

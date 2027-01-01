@@ -283,6 +283,8 @@ pub enum LabFeature {
     Scratchpad
     Activity
     FocusFollowsMouse
+    /// Directional focus includes floating windows (#1002).
+    FocusFloatingWindows
     WindowOverlay
     CommandTab
     SwipeScrub
@@ -291,10 +293,11 @@ pub enum LabFeature {
     FullscreenIgnoresCaps
 }
 
-pub const LAB_FEATURES: [LabFeature; 9] = [
+pub const LAB_FEATURES: [LabFeature; 10] = [
     .Scratchpad,
     .Activity,
     .FocusFollowsMouse,
+    .FocusFloatingWindows,
     .WindowOverlay,
     .CommandTab,
     .SwipeScrub,
@@ -323,6 +326,7 @@ pub fn LabFeature.key(feature: LabFeature) -> str {
         .Scratchpad => "scratchpad"
         .Activity => "activity"
         .FocusFollowsMouse => "focus_follows_mouse"
+        .FocusFloatingWindows => "focus_floating_windows"
         .WindowOverlay => "window_overlay"
         .CommandTab => "command_tab"
         .SwipeScrub => "swipe_scrub"
@@ -356,6 +360,7 @@ pub struct LabsConfig {
     pub scratchpad: bool = false
     pub activity: bool = false
     pub focus_follows_mouse: bool = false
+    pub focus_floating_windows: bool = false
     pub window_overlay: bool = false
     pub command_tab: bool = false
     pub swipe_scrub: bool = false
@@ -373,6 +378,7 @@ pub fn LabsConfig.from_fn(enabled: LabFeature -> bool) -> LabsConfig {
         scratchpad: enabled(.Scratchpad)
         activity: enabled(.Activity)
         focus_follows_mouse: enabled(.FocusFollowsMouse)
+        focus_floating_windows: enabled(.FocusFloatingWindows)
         window_overlay: enabled(.WindowOverlay)
         command_tab: enabled(.CommandTab)
         swipe_scrub: enabled(.SwipeScrub)
@@ -387,6 +393,7 @@ pub fn LabsConfig.is_enabled(config: LabsConfig, feature: LabFeature) -> bool {
         .Scratchpad => config.scratchpad
         .Activity => config.activity
         .FocusFollowsMouse => config.focus_follows_mouse
+        .FocusFloatingWindows => config.focus_floating_windows
         .WindowOverlay => config.window_overlay
         .CommandTab => config.command_tab
         .SwipeScrub => config.swipe_scrub

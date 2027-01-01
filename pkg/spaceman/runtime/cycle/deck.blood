@@ -48,7 +48,7 @@ priv fn project_deck(
     if deck == .Split {
         return
     }
-    deck.place(mut placements, settings.single())
+    deck.place(mut placements, settings.usable())
     runtime.workspaces.with_engine(workspace) { engine =>
         for placement in placements {
             engine.record_placement_target(placement.slot, placement.frame)

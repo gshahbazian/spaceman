@@ -115,7 +115,7 @@ priv fn drag_preview_cross_display_drop(
         let outline = UiDragOutline {
             display_id: move target_display_id
             screen: target_screen
-            frame: target_settings.single()
+            frame: target_settings.usable()
         }
         return (failed, .None, .Some(move outline))
     }

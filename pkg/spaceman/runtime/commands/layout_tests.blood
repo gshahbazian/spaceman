@@ -1832,8 +1832,30 @@ test "layout: layout applies gaps padding and the single window width" {
 
         runtime.workspaces.set_deck(one, .Monocle)
         let _ = layout_workspace(mut runtime, one, output)
-        assert test_frame_of(left) == lone
-        assert test_frame_of(right) == lone
+        let usable = layout_settings(runtime, output).usable()
+        assert test_frame_of(left) == usable
+        assert test_frame_of(right) == usable
+    }
+}
+
+test "layout: fullscreen toggle bypasses both caps and restores the lone tile" {
+    provide { Backend.Memory } {
+        let tile = test_window(10)
+        Backend.TestControl.set_focused(.Some(tile))
+        Backend.TestControl.set_frame(tile, test_frame(0))
+        let runtime = test_runtime_with_config(test_parse_config(
+            "version = 1\n[settings]\nsingle_window_max_width = 640\nsingle_window_max_height = 500\n[settings.gaps]\nouter = 20\n",
+        ))
+        let one = spaceman.WorkspaceId.one()
+        test_bind(mut runtime, one, tile)
+        let _ = layout_workspace(mut runtime, one, test_outputs().main().frame)
+        let lone = test_rect(180, 150, 640, 500)
+        assert test_frame_of(tile) == lone
+
+        let _ = LayoutSuite.require_ok(try toggle_fullscreen_layout(mut runtime, test_outputs()))
+        assert test_frame_of(tile) == test_rect(20, 20, 960, 760)
+        let _ = LayoutSuite.require_ok(try toggle_fullscreen_layout(mut runtime, test_outputs()))
+        assert test_frame_of(tile) == lone
     }
 }
 

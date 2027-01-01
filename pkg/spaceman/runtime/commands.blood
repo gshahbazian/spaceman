@@ -41,7 +41,7 @@ priv fn focus_window_frame(
     }
     let settings = layout_settings(runtime, output)
     let placements = runtime.workspaces.engine(workspace).placements(settings)
-    runtime.workspaces.deck(workspace).place(mut placements, settings.single())
+    runtime.workspaces.deck(workspace).place(mut placements, settings.usable())
     for placement in placements {
         if placement.window == .Some(window) {
             return .Some(placement.frame)

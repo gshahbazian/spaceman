@@ -125,7 +125,7 @@ pub fn DeckMode.toggled(mode: DeckMode) -> DeckMode {
     }
 }
 
-/// Projects split-tree placements onto `whole` when in `Monocle` mode.
+/// Projects split-tree placements onto `whole`, the padded work area, when in `Monocle` mode.
 pub fn DeckMode.place(mode: DeckMode, mut placements: Vec<Placement>, whole: Rect) {
     if mode is .Monocle {
         for placement in mut placements {

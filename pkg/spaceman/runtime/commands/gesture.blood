@@ -113,7 +113,7 @@ priv fn abandon_gesture(
         if mouse_down {
             let settings = layout_settings(runtime, output)
             let placements = runtime.workspaces.engine(overlay_workspace).placements(settings)
-            runtime.workspaces.deck(overlay_workspace).place(mut placements, settings.single())
+            runtime.workspaces.deck(overlay_workspace).place(mut placements, settings.usable())
             let cancel = runtime.cancel_policy
             let _ = Backend.apply_managed_during_drag(
                 placements.view_of(),
@@ -283,7 +283,7 @@ priv fn apply_gesture_preview(
     settings: spaceman.Settings,
     dragged: spaceman.PhysicalWindowId,
 ) -> u64 needs { Backend } {
-    runtime.workspaces.deck(workspace).place(mut placements, settings.single())
+    runtime.workspaces.deck(workspace).place(mut placements, settings.usable())
     let cancel = runtime.cancel_policy
     let results = Backend.apply_managed_during_drag(placements.view_of(), settings, dragged, cancel)
     failed_results(results.view_of())

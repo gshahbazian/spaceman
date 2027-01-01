@@ -2559,7 +2559,7 @@ test "float_drag: drag pressed after leaving fullscreen still moves across displ
 // reported/fullscreen_near_return_drag.rs (1 test)
 // ---------------------------------------------------------------------------
 
-test "float_drag: fullscreen near return drag restores the exact cap" {
+test "float_drag: fullscreen near return drag restores the exact work area" {
     provide { Backend.Memory } {
         let trio = FloatDragSuite.trio_outputs()
         let workspace = test_ws(8)
@@ -2639,7 +2639,7 @@ test "float_drag: fullscreen near return drag restores the exact cap" {
                 }).failed == 0
             }
             assert runtime.workspaces.deck(workspace) is .Monocle
-            assert start == test_rect(2730, -124, 1100, 1700)
+            assert start == test_rect(2560, -539, 1440, 2530)
             assert test_frame_of(a) == start
             assert test_frame_of(b) == start
         }

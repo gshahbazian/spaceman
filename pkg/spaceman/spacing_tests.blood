@@ -172,7 +172,7 @@ test "equal weights give equal windows with gaps" {
     }
 }
 
-test "fullscreen layout uses the padded and capped single frame" {
+test "lone tile uses the padded and capped frame" {
     let output = sample_spacing_output()
     let base = sample_spacing_value(16, [10, 10, 10, 10])
     let settings = Settings {

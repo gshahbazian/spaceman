@@ -212,7 +212,7 @@ priv fn ghost_displays(
                     slots: [UiGhostSlot {
                         key: spaceman.ghost_slot_key(slot_id)
                         bundle_id: active[0].bundle_id.clone()
-                        frame: settings.single()
+                        frame: settings.usable()
                         single: true
                     }]
                 })

@@ -383,7 +383,7 @@ SM_TEST_HOOK int32_t spaceman_mac_test_focus_cues_decode(
  * Never orders a window onscreen. Returns a bitmask (0x3ff on main thread):
  *   bit 0: 2 pt outset rect on all 4 sides
  *   bit 1: 2 pt outset rect flush with menu bar (y = 25) and screen edges
- *   bit 2: configured border width and a ring concentric with the window
+ *   bit 2: ring concentric with the window, split in three for a rounded display's corners
  *   bit 3: wants_border rejects window_id == 0 and accepts non-zero
  *   bit 4: layer guard allows 0, 3, 8 and rejects -1, 24, 25
  *   bit 5: deferred SmFocusBorderPanel keeps constrainFrameRect:toScreen: unchanged and flags set
@@ -392,6 +392,12 @@ SM_TEST_HOOK int32_t spaceman_mac_test_focus_cues_decode(
  *   bit 8: bounded 50/150/400 ms settle schedule (no early stop, stale gen, re-arm, cancel)
  *   bit 9: raise/app-focus notification filters (no main-queue dispatch while inactive). */
 SM_TEST_HOOK uint32_t spaceman_mac_test_focus_border_rules(void);
+/* Pure focus-ring corner math. `geometry` is display bottom-left and bottom-right radius,
+ * then screen x/y/width/height, then window x/y/width/height. Writes [left, right] radii. */
+SM_TEST_HOOK int32_t spaceman_mac_test_focus_bottom_corners(
+    const int32_t *geometry, uint64_t geometry_len,
+    double *out_radii, uint64_t out_cap
+);
 /* Pure WindowServer/hover self-exclusion hook for the behind-window focus border (`ax.m`).
  * Returns 0x0f: bit 0 hover skips own border (layers 0/3/8), bit 1 other own-PID window still
  * blocks hover, bit 2 ordinary-entry skips own border (layers 0/3), bit 3 keeps other/foreign/0. */

@@ -7,9 +7,10 @@
  *     directly behind the target window (`orderWindow:NSWindowBelow relativeTo:`)
  *     at the target's `kCGWindowLayer` (`0..<NSMainMenuWindowLevel`), layer-only
  *     (`NSViewLayerContentsRedrawNever`, no `drawRect:`), continuous squircle
- *     concentric with 12 pt window corners, `border_focus` at alpha 0.92 or the
+ *     concentric with 16 pt window corners, `border_focus` at alpha 0.92 or the
  *     configured color, snapping immediately on focus change/move/resize with brief
  *     reveal/leave alpha fades (snapped on Reduce Motion), released when hidden.
+ *     The bottom corners widen to follow a display's rounded bottom corners.
  *   - Focus Dim: one borderless `NSPanel` per dimmed inactive display (pool cap 8)
  *     at `SM_LAYER_CLICK_THROUGH` (4), pure solid-color `CALayer`
  *     (`rgba(0, 0, 0, 0.24)`, zero `drawRect:` bitmap), fading `alphaValue` over
@@ -21,6 +22,7 @@
 #include "overlay_panel.h"
 #include "spaceman_mac_test.h"
 
+#include <dlfcn.h>
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
 #include <stdatomic.h>
@@ -61,7 +63,8 @@ static bool sm_focus_should_notify_app(int32_t active_owner_pid, int32_t focused
 
 static const uint32_t kSmFocusMaxDimmed = SM_OVERLAY_POOL;
 
-static const CGFloat kSmFocusWindowRadius = 12.0;
+/* Matches macOS window corners. */
+static const CGFloat kSmFocusWindowRadius = 16.0;
 static const CGFloat kSmFocusBorderAlpha = 0.92;
 static const CGFloat kSmFocusDimAlpha = 0.24;
 
@@ -82,12 +85,94 @@ static NSColor *sm_focus_ring_color(NSNumber *custom, BOOL dark) {
     return sm_draw_nscolor(sm_draw_rgb(hex, kSmFocusBorderAlpha));
 }
 
+typedef struct {
+    CGFloat left;
+    CGFloat right;
+} SmFocusCorners;
+
+static CGFloat sm_focus_bottom_radius(CGFloat display_radius, double side_gap, double bottom_gap) {
+    double gap = MAX(0.0, MAX(side_gap, bottom_gap));
+    return MAX(kSmFocusWindowRadius, display_radius - (CGFloat)(0.5 * gap));
+}
+
+/* Each bottom corner widens as the window nears that rounded display corner. `screen` is
+ * the full physical screen, not the Dock work area. */
+static SmFocusCorners sm_focus_bottom_corners(SmFocusCorners display, SmRect screen, SmRect frame) {
+    double bottom = ((double)screen.y + screen.height) - ((double)frame.y + frame.height);
+    double left = (double)frame.x - screen.x;
+    double right = ((double)screen.x + screen.width) - ((double)frame.x + frame.width);
+    SmFocusCorners corners = {
+        sm_focus_bottom_radius(display.left, left, bottom),
+        sm_focus_bottom_radius(display.right, right, bottom),
+    };
+    return corners;
+}
+
+typedef CGError (*SmGetCornerRadii)(CGDirectDisplayID, double *, double *, double *, double *);
+
+/* Physical bottom corner radii in points. A missing SkyLight symbol or a failed query
+ * behaves like a square-cornered display. */
+static SmFocusCorners sm_focus_display_corners(CGDirectDisplayID display) {
+    static SmGetCornerRadii get_radii = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        get_radii = (SmGetCornerRadii)dlsym(RTLD_DEFAULT, "SLSDisplayGetCornerRadii");
+    });
+    SmFocusCorners square = { 0.0, 0.0 };
+    if (get_radii == NULL) {
+        return square;
+    }
+    /* SkyLight reports the lower pair first. */
+    double bottom_left = 0.0, bottom_right = 0.0, top_right = 0.0, top_left = 0.0;
+    if (get_radii(display, &bottom_left, &bottom_right, &top_right, &top_left) != kCGErrorSuccess) {
+        return square;
+    }
+    SmFocusCorners corners = {
+        isfinite(bottom_left) ? MAX(0.0, bottom_left) : 0.0,
+        isfinite(bottom_right) ? MAX(0.0, bottom_right) : 0.0,
+    };
+    return corners;
+}
+
 static void sm_focus_style_ring(CALayer *layer, CGFloat stroke, CGFloat radius, NSColor *color) {
     layer.borderWidth = stroke;
     layer.borderColor = color.CGColor;
     layer.cornerCurve = kCACornerCurveContinuous;
     CGSize size = layer.bounds.size;
     layer.cornerRadius = MIN(radius + stroke, MIN(size.width, size.height) * 0.5);
+}
+
+/* Draws the ring on the inside edge of `root`, which is the window outset by `stroke`. */
+static void sm_focus_layout_ring(CALayer *root, CGFloat stroke, SmFocusCorners corners, NSColor *color) {
+    if (corners.left <= kSmFocusWindowRadius && corners.right <= kSmFocusWindowRadius) {
+        root.sublayers = nil;
+        sm_focus_style_ring(root, stroke, kSmFocusWindowRadius, color);
+        return;
+    }
+    /* A CALayer has one radius for all its corners. Clip three copies of the same outline
+     * to the top half and the two lower quadrants. */
+    root.borderWidth = 0.0;
+    CGRect bounds = root.bounds;
+    CGRect bottom, sections[3];
+    CGRectDivide(bounds, &bottom, &sections[0], floor(CGRectGetHeight(bounds) / 2.0), CGRectMinYEdge);
+    CGRectDivide(bottom, &sections[1], &sections[2], floor(CGRectGetWidth(bounds) / 2.0), CGRectMinXEdge);
+    const CGFloat radii[3] = { kSmFocusWindowRadius, corners.left, corners.right };
+    for (NSUInteger i = 0; i < 3; i++) {
+        if (root.sublayers.count <= i) {
+            CALayer *clip = [CALayer layer];
+            clip.masksToBounds = YES;
+            clip.actions = sm_overlay_no_actions();
+            CALayer *copy = [CALayer layer];
+            copy.actions = sm_overlay_no_actions();
+            [clip addSublayer:copy];
+            [root addSublayer:clip];
+        }
+        CALayer *clip = root.sublayers[i];
+        clip.frame = sections[i];
+        CALayer *outline = clip.sublayers.firstObject;
+        outline.frame = CGRectOffset(bounds, -sections[i].origin.x, -sections[i].origin.y);
+        sm_focus_style_ring(outline, stroke, radii[i], color);
+    }
 }
 
 static CALayer *sm_focus_make_dim_layer(CGFloat scale) {
@@ -519,7 +604,7 @@ static NSPanel *sm_focus_border_panel_create(NSRect frame, NSWindowLevel level, 
 - (instancetype)initWithFrame:(NSRect)frameRect dark:(BOOL)dark scale:(CGFloat)scale;
 - (void)setDark:(BOOL)dark;
 - (void)setContentsScale:(CGFloat)scale;
-- (void)setStroke:(CGFloat)stroke color:(NSNumber *)color;
+- (void)setStroke:(CGFloat)stroke color:(NSNumber *)color corners:(SmFocusCorners)corners;
 - (void)syncRingSize:(CGSize)size;
 @end
 
@@ -528,6 +613,7 @@ static NSPanel *sm_focus_border_panel_create(NSRect frame, NSWindowLevel level, 
     BOOL _dark;
     CGFloat _stroke;
     NSNumber *_color;
+    SmFocusCorners _corners;
 }
 
 - (instancetype)initWithFrame:(NSRect)frameRect dark:(BOOL)dark scale:(CGFloat)scale {
@@ -572,9 +658,10 @@ static NSPanel *sm_focus_border_panel_create(NSRect frame, NSWindowLevel level, 
 }
 
 /* Takes effect with the next `syncRingSize:`. */
-- (void)setStroke:(CGFloat)stroke color:(NSNumber *)color {
+- (void)setStroke:(CGFloat)stroke color:(NSNumber *)color corners:(SmFocusCorners)corners {
     _stroke = stroke;
     _color = color;
+    _corners = corners;
 }
 
 - (void)syncRingSize:(CGSize)size {
@@ -585,7 +672,7 @@ static NSPanel *sm_focus_border_panel_create(NSRect frame, NSWindowLevel level, 
 - (void)layoutRing {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    sm_focus_style_ring(_ringLayer, _stroke, kSmFocusWindowRadius, sm_focus_ring_color(_color, _dark));
+    sm_focus_layout_ring(_ringLayer, _stroke, _corners, sm_focus_ring_color(_color, _dark));
     [CATransaction commit];
 }
 
@@ -1140,7 +1227,10 @@ static bool sm_focus_step_alpha(double *alpha, double target, double rate, doubl
         [_borderView setDark:dark];
         [_borderView setContentsScale:scale];
     }
-    [_borderView setStroke:payload.borderStroke color:payload.borderColor];
+    [_borderView setStroke:payload.borderStroke
+                     color:payload.borderColor
+                   corners:sm_focus_bottom_corners(
+                       sm_focus_display_corners(targetId), payload.borderScreen, payload.borderFrame)];
 
     if (snapAlpha) {
         _borderAlpha = 1.0;
@@ -1520,10 +1610,10 @@ NSView *sm_preview_build_focus_border(const uint8_t *payload, size_t len, CGSize
                 CGRectMake(rightX, localY, rightW, localH), NO, kSmFocusWindowRadius)];
         }
 
+        SmFocusCorners square = { 0.0, 0.0 };
         CALayer *ring = [CALayer layer];
         ring.frame = CGRectInset(focusedRect, -decoded.borderStroke, -decoded.borderStroke);
-        NSColor *color = sm_focus_ring_color(decoded.borderColor, YES);
-        sm_focus_style_ring(ring, decoded.borderStroke, kSmFocusWindowRadius, color);
+        sm_focus_layout_ring(ring, decoded.borderStroke, square, sm_focus_ring_color(decoded.borderColor, YES));
         [host.layer addSublayer:ring];
 
         [host.layer addSublayer:sm_focus_preview_mock_window(focusedRect, YES, kSmFocusWindowRadius)];
@@ -1659,8 +1749,15 @@ SM_TEST_HOOK uint32_t spaceman_mac_test_focus_border_rules(void) {
 
         CALayer *ring = [CALayer layer];
         ring.frame = CGRectMake(0.0, 0.0, 606.0, 806.0);
-        sm_focus_style_ring(ring, 3.0, kSmFocusWindowRadius, sm_focus_ring_color(@0xff8040, YES));
-        if (ring.borderWidth == 3.0 && ring.cornerRadius == kSmFocusWindowRadius + 3.0) {
+        sm_focus_layout_ring(ring, 3.0, (SmFocusCorners){ 0.0, 0.0 }, sm_focus_ring_color(nil, YES));
+        BOOL plain = ring.sublayers.count == 0
+            && ring.borderWidth == 3.0
+            && ring.cornerRadius == kSmFocusWindowRadius + 3.0;
+        sm_focus_layout_ring(ring, 3.0, (SmFocusCorners){ 24.0, 32.0 }, sm_focus_ring_color(@0xff8040, YES));
+        if (plain && ring.borderWidth == 0.0 && ring.sublayers.count == 3
+            && ring.sublayers[0].sublayers.firstObject.cornerRadius == kSmFocusWindowRadius + 3.0
+            && ring.sublayers[1].sublayers.firstObject.cornerRadius == 27.0
+            && ring.sublayers[2].sublayers.firstObject.cornerRadius == 35.0) {
             bits |= 4u;
         }
 
@@ -1828,4 +1925,20 @@ SM_TEST_HOOK uint32_t spaceman_mac_test_focus_border_rules(void) {
         }
         return bits;
     }
+}
+
+SM_TEST_HOOK int32_t spaceman_mac_test_focus_bottom_corners(
+    const int32_t *geometry, uint64_t geometry_len,
+    double *out_radii, uint64_t out_cap
+) {
+    if (geometry == NULL || geometry_len != 10u || out_radii == NULL || out_cap < 2u) {
+        return SM_ERR_INVALID;
+    }
+    SmFocusCorners display = { geometry[0], geometry[1] };
+    SmRect screen = { geometry[2], geometry[3], geometry[4], geometry[5] };
+    SmRect frame = { geometry[6], geometry[7], geometry[8], geometry[9] };
+    SmFocusCorners corners = sm_focus_bottom_corners(display, screen, frame);
+    out_radii[0] = corners.left;
+    out_radii[1] = corners.right;
+    return SM_OK;
 }
